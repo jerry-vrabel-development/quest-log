@@ -432,11 +432,12 @@
           <div class="btns">
             <button type="button" class="btn small" id="syncOn">Turn on sync</button>
             <button type="button" class="btn small ghost" id="syncLink">Link with a code</button>
-            <button type="button" class="btn small ghost" id="syncShow">Show sync code</button>
+            <button type="button" class="btn small ghost" id="syncCopy">Copy sync code</button>
             <button type="button" class="btn small ghost" id="syncTest">Send test notification</button>
             <button type="button" class="btn small ghost danger" id="syncOff">Turn off sync</button>
             <button type="button" class="btn small ghost danger" id="syncDelete">Delete my data from the server</button>
           </div>
+          <p class="hint" id="syncMsg" role="status" aria-live="polite"></p>
         </div>
         <div class="set-block" id="assistBox" hidden>
           <div>
@@ -452,7 +453,7 @@
           <ol class="assist-steps" id="assistSteps" aria-labelledby="assistTitle" hidden>
             <li>
               In your assistant, open its connector settings. In Claude:
-              <b>Settings → Connectors → Add custom connector</b>.
+              <b>Customize → Connectors → Add custom connector</b>.
             </li>
             <li>
               Paste this address as the connector URL:

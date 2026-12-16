@@ -67,3 +67,21 @@ test("the account label comes from the code's hash, never from the code", async 
   await expect(page.locator("#syncStatus")).toContainText(`account ${label}.`);
   await expect(page.locator("#syncStatus")).not.toContainText(CODE.slice(0, 6));
 });
+
+test("a backup can be restored with the keyboard alone", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await openSettings(page);
+  const importBtn = page.getByRole("button", { name: "Import" });
+  await importBtn.focus();
+  await expect(importBtn).toBeFocused();
+  const picker = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await (
+    await picker
+  ).setFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ quests: [], xp: 40 })),
+  });
+  await onTop(page, "Backup loaded. 0 quests, 40 XP.");
+});

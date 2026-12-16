@@ -504,7 +504,9 @@
             <p class="hint">Load a backup file.</p>
             <p class="hint set-msg" id="restoreMsg" role="status" aria-live="polite"></p>
           </div>
-          <label class="btn small">Import<input type="file" id="importFile" accept="application/json" hidden /></label>
+          <!-- A real button, so the keyboard can reach it; it opens the hidden picker. -->
+          <button type="button" class="btn small" id="importBtn">Import</button>
+          <input type="file" id="importFile" accept="application/json" hidden />
         </div>
         <div class="set-row">
           <div>

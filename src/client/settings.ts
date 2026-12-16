@@ -9,7 +9,7 @@ import { S, reset, save, setState, today } from "./store";
 import { setSplashOn, splashOn } from "./session";
 import { setSoundOn, soundOn } from "./sound";
 import { pushState } from "./sync";
-import { toast } from "./toast";
+import { clearTold, tell } from "./toast";
 
 const THEMES: readonly State["theme"][] = ["", "light", "dark"];
 
@@ -35,7 +35,7 @@ async function restore(e: Event): Promise<void> {
     void pushState(true);
     applyTheme();
     render();
-    toast("restored", "Backup loaded", `${S.quests.length} quests, ${S.xp} XP.`);
+    tell("#restoreMsg", `Backup loaded. ${S.quests.length} quests, ${S.xp} XP.`);
   } catch {
     alert("That file couldn't be read as a Quest Log backup.");
   } finally {
@@ -48,6 +48,7 @@ export function initSettings(): void {
     updateNotifUI();
     $<HTMLDialogElement>("#settings").showModal();
   };
+  $("#settings").addEventListener("close", clearTold); // don't show an old message next time
   const soundSel = $<HTMLSelectElement>("#soundSel");
   soundSel.value = soundOn() ? "1" : "0";
   soundSel.onchange = () => {
@@ -67,13 +68,16 @@ export function initSettings(): void {
   $("#icsAll").onclick = () => {
     const qs = S.quests.filter((q) => q.due && !q.done);
     if (!qs.length) {
-      toast("calendar", "Nothing scheduled", "Give a quest a date first.");
+      tell("#icsMsg", "Nothing scheduled. Give a quest a date first.");
       return;
     }
     download(buildIcs(qs), "quest-log.ics", "text/calendar");
   };
   $("#exportBtn").onclick = () =>
     download(JSON.stringify(S, null, 2), `quest-log-backup-${today()}.json`, "application/json");
+  $("#importBtn").onclick = () => {
+    $<HTMLInputElement>("#importFile").click();
+  };
   $("#importFile").onchange = restore;
   if (DEMO) {
     $("#demoRow").hidden = false;

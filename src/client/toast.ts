@@ -29,6 +29,18 @@ export function toast(kind: string, title: string, desc: string, from?: string):
   hideTimer = setTimeout(() => box.classList.remove("show"), BIG.has(kind) ? 6000 : 3500);
 }
 
+/**
+ * Says what a button in Settings did, next to that button. Settings is a modal dialog, so a toast would
+ * sit behind it. Goes in a `.set-msg` element; they're all emptied when Settings closes.
+ */
+export function tell(sel: string, text: string): void {
+  $(sel).textContent = text;
+}
+
+export function clearTold(): void {
+  for (const e of document.querySelectorAll("#settings .set-msg")) e.textContent = "";
+}
+
 const queue: ToastItem[] = [];
 let queueTimer: ReturnType<typeof setTimeout> | null = null;
 

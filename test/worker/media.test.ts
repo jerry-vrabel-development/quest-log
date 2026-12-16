@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MEDIA_QUOTA_BYTES, SEALED_MAX_BYTES } from "../../src/core/vault";
+import { MEDIA_QUOTA_BYTES, SEALED_MAX_BYTES, sha256Hex } from "../../src/core/vault";
 import { handleApi, type ApiEnv } from "../../src/worker/api";
-import { sha256Hex } from "../../src/worker/http";
 import { createD1, type TestD1 } from "../helpers/d1";
 import { CODE, OTHER_CODE } from "../helpers/fixtures";
 import { body as read } from "../helpers/http";

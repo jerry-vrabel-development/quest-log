@@ -410,6 +410,7 @@
           <div>
             <b>Reminders</b>
             <p class="hint" id="notifStatus"></p>
+            <p class="hint set-msg" id="notifMsg" role="status" aria-live="polite"></p>
           </div>
           <button type="button" class="btn small" id="notifBtn2">Turn on</button>
         </div>
@@ -437,7 +438,7 @@
             <button type="button" class="btn small ghost danger" id="syncOff">Turn off sync</button>
             <button type="button" class="btn small ghost danger" id="syncDelete">Delete my data from the server</button>
           </div>
-          <p class="hint" id="syncMsg" role="status" aria-live="polite"></p>
+          <p class="hint set-msg" id="syncMsg" role="status" aria-live="polite"></p>
         </div>
         <div class="set-block" id="assistBox" hidden>
           <div>
@@ -479,6 +480,7 @@
               Downloads every scheduled quest as a calendar file with alarms. Most reliable way to get reminders when
               the app is closed.
             </p>
+            <p class="hint set-msg" id="icsMsg" role="status" aria-live="polite"></p>
           </div>
           <button type="button" class="btn small" id="icsAll">Export</button>
         </div>
@@ -500,8 +502,11 @@
           <div>
             <b>Restore</b>
             <p class="hint">Load a backup file.</p>
+            <p class="hint set-msg" id="restoreMsg" role="status" aria-live="polite"></p>
           </div>
-          <label class="btn small">Import<input type="file" id="importFile" accept="application/json" hidden /></label>
+          <!-- A real button, so the keyboard can reach it; it opens the hidden picker. -->
+          <button type="button" class="btn small" id="importBtn">Import</button>
+          <input type="file" id="importFile" accept="application/json" hidden />
         </div>
         <div class="set-row">
           <div>

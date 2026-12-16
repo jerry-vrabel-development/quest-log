@@ -24,6 +24,12 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 type Bytes = Uint8Array<ArrayBuffer>;
 
+/** SHA-256 as lowercase hex. The server identifies users by the hash of their sync code. */
+export async function sha256Hex(text: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", enc.encode(text));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** The media key for a sync code. Anyone with the code can open the files, just as they can sync. */
 export async function vaultKey(syncCode: string): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", enc.encode(syncCode), "HKDF", false, ["deriveKey"]);

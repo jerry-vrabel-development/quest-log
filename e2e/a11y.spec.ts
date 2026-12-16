@@ -2,7 +2,7 @@
 // and dark mode, plus keyboard checks that automated scanners can't do. Any violation fails CI.
 import AxeBuilder from "@axe-core/playwright";
 import { logMood } from "./helpers";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
@@ -13,6 +13,13 @@ async function expectNoViolations(page: Page, label: string) {
   );
   expect(summary, `axe violations on ${label}`).toEqual([]);
 }
+
+/** Waits for fades to finish: mid-fade text measures as low contrast. (Endless ones, like the chest's rays, are skipped.) */
+const settled = (part: Locator) =>
+  part.evaluate(async (e) => {
+    const ending = e.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity);
+    await Promise.all(ending.map((a) => a.finished));
+  });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -47,15 +54,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByLabel("Complete Check off this quest").click();
       const chest = page.locator(".chest-overlay");
       await expect(chest).toHaveClass(/opened/);
-      // Let the reveal finish: mid-fade text would measure as low contrast. (The rays spin forever; skip those.)
-      await chest.evaluate((d) =>
-        Promise.all(
-          d
-            .getAnimations({ subtree: true })
-            .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-            .map((a) => a.finished),
-        ),
-      );
+      await settled(chest);
       await expectNoViolations(page, `loot chest (${colorScheme})`);
       await page.getByRole("button", { name: "Collect" }).click();
 
@@ -69,6 +68,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       await page.locator("#freeze").click();
       await expect(page.getByRole("button", { name: "Do it (2 min)" })).toBeVisible();
+      await settled(page.locator("#dice"));
       await expectNoViolations(page, `Frozen? dice (${colorScheme})`);
       await page.getByRole("button", { name: "Close" }).click();
 
@@ -90,6 +90,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.evaluate(() => localStorage.setItem("quest-log-splash", "1"));
       await page.reload();
       await expect(page.locator("#splash")).toBeVisible();
+      await settled(page.locator("#splash"));
       await expectNoViolations(page, `opening screen (${colorScheme})`);
     });
   });

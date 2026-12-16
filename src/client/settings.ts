@@ -75,6 +75,9 @@ export function initSettings(): void {
   };
   $("#exportBtn").onclick = () =>
     download(JSON.stringify(S, null, 2), `quest-log-backup-${today()}.json`, "application/json");
+  $("#importBtn").onclick = () => {
+    $<HTMLInputElement>("#importFile").click();
+  };
   $("#importFile").onchange = restore;
   if (DEMO) {
     $("#demoRow").hidden = false;

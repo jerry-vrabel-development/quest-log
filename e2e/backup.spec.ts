@@ -228,7 +228,7 @@ test("Delete my data removes everything from the server, turns sync off, and kee
   await expect.poll(() => cloud.state).toBeNull();
   expect(cloud.files.size).toBe(0);
   await expect(phone.getByRole("button", { name: "Turn on sync" })).toBeVisible();
-  await expect(phone.locator("#toast")).toContainText("Everything is still here on this device.");
+  await expect(phone.locator("#syncMsg")).toContainText("Everything is still here on this device.");
   await phone.keyboard.press("Escape");
   await phone.getByRole("tab", { name: "Journey" }).click();
   await expect(phone.locator(".moments")).toContainText("Bash at the lake");

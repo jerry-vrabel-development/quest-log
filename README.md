@@ -181,7 +181,7 @@ CI runs everything on every push and pull request, including a check that `worke
 | `delete_mood`    | Delete a check-in by id; the day's XP moves to the next check-in (marked destructive)                   |
 | `get_summary`    | Level, streak, quests and mood per day over N days                                                      |
 
-**Connect it to Claude:** Settings → Connectors → **Add custom connector** → URL `https://<your-worker-host>/mcp` → Connect, then enter your sync code (in the app: Settings → Show sync code).
+**Connect it to Claude:** Customize → Connectors → **Add custom connector** → URL `https://<your-worker-host>/mcp` → Connect, then enter your sync code (in the app: Settings → Copy sync code).
 
 ## How sync and push work
 

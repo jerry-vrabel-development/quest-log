@@ -45,7 +45,7 @@ test("with sync on, it shows the steps and this app's connector address, and pas
   await expect(steps).toBeVisible();
   await expect(steps.getByRole("listitem")).toHaveCount(4);
   await expect(page.locator("#assistUrl")).toHaveText(`${new URL(page.url()).origin}/mcp`);
-  await expect(box).toContainText("Settings → Connectors → Add custom connector");
+  await expect(box).toContainText("Customize → Connectors → Add custom connector");
   await expect(box).toContainText("only paste it into Quest Log's own page");
   await expect(page.locator("#assistOff")).toBeHidden();
   const { violations } = await new AxeBuilder({ page })
@@ -63,9 +63,37 @@ test("the copy buttons put the address and the code on the clipboard", async ({ 
   await page.getByRole("button", { name: "Copy address" }).click();
   await expect(page.locator("#assistStatus")).toHaveText("Address copied. Paste it as the connector URL.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/mcp`);
-  await page.getByRole("button", { name: "Copy sync code" }).click();
+  await page.locator("#assistSteps").getByRole("button", { name: "Copy sync code" }).click();
   await expect(page.locator("#assistStatus")).toContainText("Sync code copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE);
+});
+
+test("the sync section's button says what it does: it copies the code, and never puts it on screen", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "clipboard permissions are Chromium-only here");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await withSync(page);
+  await openSettings(page);
+  await page.locator("#syncBox").getByRole("button", { name: "Copy sync code" }).click();
+  // The message has to be on top, not behind the dialog: toBeVisible() can't tell, a trial click can.
+  const copied = page.getByText("Code copied");
+  await copied.click({ trial: true, timeout: 5000 });
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE);
+  await expect(page.getByText(CODE)).toHaveCount(0);
+});
+
+test("turning sync off replaces the last message, and closing Settings clears it", async ({ page }) => {
+  await withSync(page);
+  await openSettings(page);
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Turn off sync" }).click();
+  await expect(page.locator("#syncMsg")).toContainText("Sync is off on this device.");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator("#syncMsg")).toHaveText("");
 });
 
 test("the demo hides it, and its banner says the real app can connect an assistant", async ({ page }) => {

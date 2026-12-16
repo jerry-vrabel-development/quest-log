@@ -4,16 +4,17 @@
  * and stores its SHA-256 hash. Conflicts are last-write-wins with a 409 guard.
  */
 import { isPrivateBundle, mergeState, splitState, type SharedState } from "../core/privacy";
+import { RECOVERY_FILE, recoveryText } from "../core/recovery";
 import type { State } from "../core/types";
 import { seal, sha256Hex, unseal, vaultKey } from "../core/vault";
 import { processRewards } from "./actions";
 import { initAssistant, updateAssistantUI } from "./assistant";
 import { DEMO } from "./demo";
-import { $ } from "./dom";
+import { $, download } from "./dom";
 import { hasNotif } from "./reminders";
 import { render } from "./render";
 import { applyTheme } from "./settings";
-import { S, onSave, prefs, saveLocal, setState } from "./store";
+import { S, onSave, prefs, saveLocal, setState, today } from "./store";
 import { tell, toast } from "./toast";
 
 const SYNC_KEY = "quest-log-sync";
@@ -27,6 +28,8 @@ interface SyncSettings {
   push?: boolean;
   /** A new code whose account isn't on the server yet. Only then may this device make one. */
   fresh?: boolean;
+  /** The code was copied or downloaded here, or came from another device, so the app needn't ask. */
+  saved?: boolean;
   /** Sync stopped here because the account was deleted from the server. */
   ended?: boolean;
 }
@@ -302,9 +305,9 @@ async function unsubscribePush(): Promise<void> {
   SYNC.push = false;
 }
 
-/** Starts syncing with a code; `fresh` for a new one. Returns false if no account uses it. */
+/** Starts syncing with a code; `fresh` for a new one, which still has to be saved somewhere. Returns false if no account uses it. */
 async function startSync(code: string, fresh = false): Promise<boolean> {
-  SYNC = { code, push: false, ...(fresh ? { fresh } : {}) };
+  SYNC = { code, push: false, ...(fresh ? { fresh } : { saved: true }) };
   saveSync();
   await pullState();
   if (SYNC.code !== code) return false;
@@ -349,6 +352,8 @@ export function updateSyncUI(): void {
   $("#syncOn").hidden = on;
   $("#syncLink").hidden = on;
   $("#syncCopy").hidden = !on;
+  $("#syncDownload").hidden = !on;
+  $("#syncSave").hidden = !on || SYNC.saved === true;
   $("#syncTest").hidden = !(on && SYNC.push);
   $("#syncOff").hidden = !on;
   $("#syncDelete").hidden = !on;
@@ -395,6 +400,13 @@ async function deleteServerData(): Promise<void> {
   );
 }
 
+/** The code has been copied or downloaded: stop asking. */
+function codeSaved(): void {
+  SYNC.saved = true;
+  saveSync();
+  updateSyncUI();
+}
+
 export function initSync(): void {
   initAssistant(() => SYNC.code);
   if (DEMO) {
@@ -405,7 +417,7 @@ export function initSync(): void {
   onSave(scheduleSync);
   $("#syncOn").onclick = async () => {
     await startSync(newCode(), true);
-    tell("#syncMsg", "Sync is on. Use 'Copy sync code' to link another device.");
+    tell("#syncMsg", "Sync is on. Now save your sync code: copy it or download it.");
   };
   $("#syncLink").onclick = async () => {
     const code = (prompt("Paste the sync code from your other device:") || "").trim();
@@ -428,10 +440,20 @@ export function initSync(): void {
   $("#syncCopy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(SYNC.code || "");
-      tell("#syncMsg", "Code copied. Paste it into Quest Log on your other device. Keep it private.");
+      codeSaved();
+      tell(
+        "#syncMsg",
+        "Code copied. Put it somewhere safe, like a password manager, or paste it into Quest Log on your other device. Keep it private.",
+      );
     } catch {
       prompt("Your sync code (keep it private):", SYNC.code);
     }
+  };
+  $("#syncDownload").onclick = () => {
+    if (!SYNC.code) return;
+    download(recoveryText(SYNC.code, location.origin, today()), RECOVERY_FILE, "text/plain");
+    codeSaved();
+    tell("#syncMsg", "Saved to your downloads as " + RECOVERY_FILE + ". Move it somewhere safe and private.");
   };
   $("#syncTest").onclick = async () => {
     const res = await apiFetch("/api/test-push", { method: "POST" });
@@ -441,7 +463,11 @@ export function initSync(): void {
   };
   $("#syncDelete").onclick = () => void deleteServerData();
   $("#syncOff").onclick = async () => {
-    if (!confirm("Turn off sync on this device? Your quests stay here and on the server.")) return;
+    const unsaved =
+      SYNC.saved ? "" : (
+        "\n\nYou haven't saved your sync code, and this device will forget it. Without the code you can't open the copy on the server again, or delete it."
+      );
+    if (!confirm("Turn off sync on this device? Your quests stay here and on the server." + unsaved)) return;
     await unsubscribePush();
     SYNC = {};
     saveSync();

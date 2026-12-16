@@ -28,6 +28,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     test.use({ colorScheme });
 
     test("every view passes axe", async ({ page }) => {
+      test.slow(); // five full-page scans: close to the 30 s limit on WebKit
       await page.goto("/");
       // Some history so every view has content: a quest, a mood check-in, loot and badges.
       await page.getByLabel("Complete Check off this quest").click();
@@ -41,6 +42,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
 
     test("every dialog passes axe", async ({ page }) => {
+      test.slow(); // six full-page scans: over the 30 s limit on WebKit
       await page.goto("/");
       await page.getByLabel("Complete Check off this quest").click();
       const chest = page.locator(".chest-overlay");

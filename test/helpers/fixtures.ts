@@ -1,6 +1,6 @@
 import { freshState } from "../../src/core/state";
 import type { Quest, State } from "../../src/core/types";
-import { sha256Hex } from "../../src/worker/http";
+import { sha256Hex } from "../../src/core/vault";
 
 export const CODE = "a".repeat(43);
 export const OTHER_CODE = "b".repeat(43);

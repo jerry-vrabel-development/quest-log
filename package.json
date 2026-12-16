@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "build": "node scripts/build.mjs",
     "build:watch": "node scripts/build.mjs --watch",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy --env=\"\"",
     "deploy:staging": "wrangler deploy --env staging",
     "types": "wrangler types --env-interface Env --strict-vars=false",
     "test": "vitest run",

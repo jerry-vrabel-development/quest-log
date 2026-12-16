@@ -41,7 +41,7 @@ export async function handleAuthorize(req: Request, env: Pick<Env, "DB" | "OAUTH
         // The handle is single-use, so send the user back through the flow from the client.
         return html(
           errorPage(
-            "That sync code didn't match a Quest Log account. In the app, go to Settings → Show sync code, then start connecting again from Claude.",
+            "That sync code didn't match a Quest Log account. In the app, go to Settings → Copy sync code, then start connecting again from Claude.",
           ),
           400,
         );
@@ -93,7 +93,7 @@ ${d.redirectIsLoopback ? `<p class="warn"><b>This sends access to an app on your
 <form method="post">
 <input type="hidden" name="handle" value="${esc(handle)}">${scopes}
 <label for="code">Your sync code</label>
-<input id="code" name="code" type="password" autocomplete="off" required placeholder="Settings → Show sync code">
+<input id="code" name="code" type="password" autocomplete="off" required placeholder="Settings → Copy sync code">
 <p class="muted">This proves the quests are yours. It's never shared with ${esc(d.clientName)}.</p>
 ${error ? `<p class="warn">${esc(error)}</p>` : ""}
 <div class="row"><button name="decision" value="deny" formnovalidate>Cancel</button><button class="go" name="decision" value="approve">Connect</button></div>

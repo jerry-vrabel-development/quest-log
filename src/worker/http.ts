@@ -1,4 +1,5 @@
 // Small HTTP helpers shared by the API, the consent page and the MCP server.
+import { sha256Hex } from "../core/vault";
 
 export const SYNC_CODE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
@@ -19,12 +20,6 @@ export function html(body: string, status = 200): Response {
     status,
     headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" },
   });
-}
-
-/** SHA-256 as lowercase hex. The server identifies users by the hash of their sync code. */
-export async function sha256Hex(text: string): Promise<string> {
-  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** The user id for a sync code, or null if it isn't shaped like one. */

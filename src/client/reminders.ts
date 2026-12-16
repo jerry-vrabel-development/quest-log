@@ -7,7 +7,7 @@ import { reminderFor, REMINDER_GRACE_MS } from "../core/reminders";
 import { $ } from "./dom";
 import { S, prefs, today } from "./store";
 import { SYNC, subscribePush, updateSyncUI } from "./sync";
-import { toast } from "./toast";
+import { tell, toast } from "./toast";
 
 const NOTIFIED_KEY = "quest-log-notified";
 const DISMISSED_KEY = "quest-log-notif-dismissed";
@@ -67,13 +67,13 @@ async function enableNotifications(): Promise<void> {
   updateNotifUI();
   if (p !== "granted") return;
   if (SYNC.code) await subscribePush();
-  toast(
-    "reminders",
-    "Reminders on",
+  const what =
     SYNC.push ?
       "Push reminders will reach you even when the app is closed."
-    : "You'll get a nudge while the app is open.",
-  );
+    : "You'll get a nudge while the app is open.";
+  // The same button is on the page (a banner) and in Settings.
+  if ($<HTMLDialogElement>("#settings").open) tell("#notifMsg", `Reminders are on. ${what}`);
+  else toast("reminders", "Reminders on", what);
   void checkReminders();
 }
 

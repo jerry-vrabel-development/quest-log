@@ -5,7 +5,7 @@
  */
 import { isPrivateBundle, mergeState, splitState, type SharedState } from "../core/privacy";
 import type { State } from "../core/types";
-import { seal, unseal, vaultKey } from "../core/vault";
+import { seal, sha256Hex, unseal, vaultKey } from "../core/vault";
 import { processRewards } from "./actions";
 import { initAssistant, updateAssistantUI } from "./assistant";
 import { DEMO } from "./demo";
@@ -14,6 +14,7 @@ import { hasNotif } from "./reminders";
 import { render } from "./render";
 import { applyTheme } from "./settings";
 import { S, onSave, prefs, saveLocal, setState } from "./store";
+import { tell } from "./toast";
 
 const SYNC_KEY = "quest-log-sync";
 /** Read by the service worker to fetch the push outbox. */
@@ -262,6 +263,23 @@ async function startSync(code: string): Promise<void> {
   updateSyncUI();
 }
 
+let account = { code: "", label: "" };
+/**
+ * A short name for the account, to check that two devices share one. It's the start of the code's hash
+ * (the id the server uses), never part of the code itself. Empty until the hash is ready.
+ */
+function accountLabel(code: string): string {
+  if (account.code !== code) {
+    const next = { code, label: "" };
+    account = next;
+    void sha256Hex(code).then((hash) => {
+      next.label = hash.slice(0, 6);
+      updateSyncUI();
+    });
+  }
+  return account.label;
+}
+
 export function updateSyncUI(): void {
   const box = document.querySelector<HTMLElement>("#syncBox");
   if (!box) return;
@@ -272,9 +290,10 @@ export function updateSyncUI(): void {
     SYNC.push ? "on"
     : hasNotif && Notification.permission === "granted" ? "not set up"
     : "turn on reminders above";
+  const label = SYNC.code ? accountLabel(SYNC.code) : "";
   $("#syncStatus").textContent =
     on ?
-      `On${syncStatus ? " · " + syncStatus : ""} · account ${SYNC.code?.slice(0, 6)}. Push reminders: ${pushText}.`
+      `On${syncStatus ? " · " + syncStatus : ""}${label ? " · account " + label : ""}. Push reminders: ${pushText}.`
     : "Off. Turn on to sync devices and get push reminders when the app is closed.";
   $("#syncOn").hidden = on;
   $("#syncLink").hidden = on;
@@ -284,11 +303,6 @@ export function updateSyncUI(): void {
   $("#syncDelete").hidden = !on;
   if (!on) armDelete(false);
 }
-
-/** Says what a sync button did, next to the button. A toast would sit behind the Settings dialog. */
-const tell = (text: string): void => {
-  $("#syncMsg").textContent = text;
-};
 
 /* ---------- delete my data ---------- */
 
@@ -313,7 +327,7 @@ async function deleteServerData(): Promise<void> {
     () => false, // offline, or the server didn't answer
   );
   if (!ok) {
-    tell("Couldn't delete. The server didn't answer. Nothing was changed; try again when you're online.");
+    tell("#syncMsg", "Couldn't delete. The server didn't answer. Nothing was changed; try again when you're online.");
     return;
   }
   await unsubscribePush();
@@ -321,7 +335,7 @@ async function deleteServerData(): Promise<void> {
   saveSync();
   updateSyncUI();
   synced();
-  tell("Deleted from the server. Sync is off. Everything is still here on this device.");
+  tell("#syncMsg", "Deleted from the server. Sync is off. Everything is still here on this device.");
 }
 
 export function initSync(): void {
@@ -332,10 +346,9 @@ export function initSync(): void {
     return;
   }
   onSave(scheduleSync);
-  $("#settings").addEventListener("close", () => tell("")); // don't show an old message next time
   $("#syncOn").onclick = async () => {
     await startSync(newCode());
-    tell("Sync is on. Use 'Copy sync code' to link another device.");
+    tell("#syncMsg", "Sync is on. Use 'Copy sync code' to link another device.");
   };
   $("#syncLink").onclick = async () => {
     const code = (prompt("Paste the sync code from your other device:") || "").trim();
@@ -345,12 +358,12 @@ export function initSync(): void {
     }
     S.updatedAt = 0; // let the server copy win
     await startSync(code);
-    tell("Linked. This device now shares your quests.");
+    tell("#syncMsg", "Linked. This device now shares your quests.");
   };
   $("#syncCopy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(SYNC.code || "");
-      tell("Code copied. Paste it into Quest Log on your other device. Keep it private.");
+      tell("#syncMsg", "Code copied. Paste it into Quest Log on your other device. Keep it private.");
     } catch {
       prompt("Your sync code (keep it private):", SYNC.code);
     }
@@ -358,8 +371,8 @@ export function initSync(): void {
   $("#syncTest").onclick = async () => {
     const res = await apiFetch("/api/test-push", { method: "POST" });
     const r = res.ok ? ((await res.json()) as { sent?: number }) : null;
-    if (r?.sent) tell("Test sent. A notification should appear in a few seconds.");
-    else tell("Test failed. Try turning reminders off and on again.");
+    if (r?.sent) tell("#syncMsg", "Test sent. A notification should appear in a few seconds.");
+    else tell("#syncMsg", "Test failed. Try turning reminders off and on again.");
   };
   $("#syncDelete").onclick = () => void deleteServerData();
   $("#syncOff").onclick = async () => {
@@ -369,7 +382,7 @@ export function initSync(): void {
     saveSync();
     updateSyncUI();
     synced();
-    tell("Sync is off on this device. Your quests stay here and on the server.");
+    tell("#syncMsg", "Sync is off on this device. Your quests stay here and on the server.");
   };
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void pullState();

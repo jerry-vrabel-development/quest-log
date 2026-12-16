@@ -6,6 +6,7 @@ import { createD1 } from "../helpers/d1";
 import { CODE, emptyState, quest, seedUser } from "../helpers/fixtures";
 import { body } from "../helpers/http";
 import { createLimiter } from "../helpers/limits";
+import { createR2 } from "../helpers/r2";
 
 const ORIGIN = "https://quests.test";
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
@@ -46,6 +47,7 @@ beforeEach(async () => {
   env = {
     DB: createD1(),
     OAUTH_KV: memoryKV(),
+    MEDIA: createR2(),
     ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
   } as Partial<Env> as Env;
   await seedUser(env.DB, emptyState({ quests: [quest(1, { name: "Walk Bash" })] }));
@@ -164,6 +166,18 @@ describe("OAuth-protected MCP endpoint", () => {
     });
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("60");
+    delete (env as Partial<Env>).MCP_LIMIT;
+
+    // deleting the account cuts Claude off (#66), even if an account with the same id ever existed again
+    const gone = await fetchW("/api/account", { method: "DELETE", headers: { Authorization: `Bearer ${CODE}` } });
+    expect(gone.status).toBe(200);
+    await seedUser(env.DB, emptyState({ quests: [quest(1, { name: "Walk Bash" })] }));
+    const after = await fetchW("/mcp", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token.access_token}`, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+    });
+    expect(after.status).toBe(401);
   });
 
   it("passes non-MCP routes through to the app", async () => {

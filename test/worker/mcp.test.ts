@@ -106,6 +106,17 @@ describe("tools", () => {
     expect(S.rewards).toEqual([{ name: "Neck stretch", xp: 5, at: NOW, g: "My quests" }]); // the area picks the companion
   });
 
+  it("a save that lands just after the account is deleted doesn't bring it back", async () => {
+    const prepare = env.DB.prepare.bind(env.DB);
+    vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+      if (/^(UPDATE users|INSERT INTO users)/.test(sql.trim())) void prepare("DELETE FROM users").run(); // deleted mid-call
+      return prepare(sql);
+    });
+    const r = await tool("add_quests", { quests: [{ name: "Too late" }] });
+    expect(r.text).toContain("No Quest Log data found");
+    expect(await prepare("SELECT COUNT(*) AS n FROM users").first()).toEqual({ n: 0 });
+  });
+
   it("add_quests is all-or-nothing when one quest is invalid", async () => {
     const r = await tool("add_quests", { quests: [{ name: "Fine" }, { name: "Bad", xp: 999 }] });
     expect(r.isError).toBe(true);

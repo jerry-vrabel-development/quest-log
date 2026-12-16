@@ -2,19 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MEDIA_QUOTA_BYTES, SEALED_MAX_BYTES, sha256Hex } from "../../src/core/vault";
 import { handleApi, type ApiEnv } from "../../src/worker/api";
 import { createD1, type TestD1 } from "../helpers/d1";
-import { CODE, OTHER_CODE } from "../helpers/fixtures";
+import { CODE, OTHER_CODE, emptyState, seedUser } from "../helpers/fixtures";
 import { body as read } from "../helpers/http";
 import { createR2, type TestR2 } from "../helpers/r2";
 
 let env: ApiEnv & { DB: TestD1; MEDIA: TestR2 };
-beforeEach(() => {
+beforeEach(async () => {
   env = {
     DB: createD1(),
     MEDIA: createR2(),
+    OAUTH_PROVIDER: {} as ApiEnv["OAUTH_PROVIDER"], // not used by these routes
     VAPID_PUBLIC_KEY: "k",
     VAPID_PRIVATE_JWK: "{}",
     VAPID_SUBJECT: "mailto:t@x",
   };
+  await seedUser(env.DB, emptyState());
+  await seedUser(env.DB, emptyState(), { code: OTHER_CODE });
 });
 
 const ID = "6f1c2b9e-5d1a-4a37-9b0e-2c4d8e7f1a20";

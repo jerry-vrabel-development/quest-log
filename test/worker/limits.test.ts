@@ -14,6 +14,7 @@ beforeEach(async () => {
   env = {
     DB: createD1(),
     MEDIA: createR2(),
+    OAUTH_PROVIDER: {} as ApiEnv["OAUTH_PROVIDER"], // not used by these routes
     VAPID_PUBLIC_KEY: "k",
     VAPID_PRIVATE_JWK: "{}",
     VAPID_SUBJECT: "mailto:t@x",

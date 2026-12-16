@@ -28,9 +28,10 @@ async function serve(page: Page, cloud: Cloud) {
     const media = /^\/api\/media\/(.+)$/.exec(path)?.[1];
     if (path === "/api/config") return json({ vapidPublicKey: "x" });
     if (path === "/api/state" && method === "GET")
-      return cloud.state ? json({ ...cloud.state, tz: "America/Chicago" }) : json({ error: "not_found" }, 404);
+      return cloud.state ? json({ ...cloud.state, tz: "America/Chicago" }) : json({ error: "no_account" }, 404);
     if (path === "/api/state" && method === "PUT") {
-      const body = req.postDataJSON() as { state: unknown; updatedAt: number };
+      const body = req.postDataJSON() as { state: unknown; updatedAt: number; create?: boolean };
+      if (!cloud.state && !body.create) return json({ error: "no_account" }, 404);
       cloud.state = { state: body.state, updatedAt: body.updatedAt };
       return json({ ok: true, updatedAt: body.updatedAt });
     }
@@ -39,6 +40,7 @@ async function serve(page: Page, cloud: Cloud) {
       return json({ items, used: items.reduce((n, i) => n + i.size, 0), quota: 2 * 1024 ** 3 });
     }
     if (media && method === "PUT") {
+      if (!cloud.state) return json({ error: "no_account" }, 404);
       const bytes = req.postDataBuffer() ?? Buffer.alloc(0);
       cloud.files.set(media, { bytes, at: Date.now() });
       return json({ ok: true, size: bytes.length });
@@ -104,6 +106,17 @@ async function addPhoto(page: Page, caption: string) {
 
 /** The sealed private part of the state on the server, or "" if none yet. */
 const sealedPart = (cloud: Cloud) => (cloud.state?.state as { vault?: string } | undefined)?.vault ?? "";
+
+/** Waits until the server has this device's latest save (sync waits a moment after the last change). */
+const uploaded = (page: Page, cloud: Cloud) =>
+  expect
+    .poll(async () => {
+      const savedAt = await page.evaluate(
+        () => (JSON.parse(localStorage.getItem("quest-log-v2") ?? "{}") as { updatedAt?: number }).updatedAt,
+      );
+      return cloud.state?.updatedAt === savedAt && sealedPart(cloud) !== "";
+    })
+    .toBe(true);
 
 const syncCode = (page: Page) =>
   page.evaluate(() => (JSON.parse(localStorage.getItem("quest-log-sync") ?? "{}") as { code?: string }).code ?? "");
@@ -189,12 +202,7 @@ test("check-ins, notes and moments reach the server sealed, and a linked device 
   await logMood(phone, "3 out of 10, Rough", { note: "slept on the beach", sleep: "about 6 hours" });
   await phone.getByRole("button", { name: "Collect" }).click();
   await addPhoto(phone, "Bash at the lake");
-  // Wait until the server has the phone's latest save (sync waits a moment after the last change).
-  const savedAt = () =>
-    phone.evaluate(
-      () => (JSON.parse(localStorage.getItem("quest-log-v2") ?? "{}") as { updatedAt?: number }).updatedAt,
-    );
-  await expect.poll(async () => cloud.state?.updatedAt === (await savedAt()) && sealedPart(cloud) !== "").toBe(true);
+  await uploaded(phone, cloud);
   const onServer = JSON.stringify(cloud.state);
   for (const secret of ["slept on the beach", "about 6 hours", "Bash at the lake"])
     expect(onServer).not.toContain(secret);
@@ -232,4 +240,81 @@ test("Delete my data removes everything from the server, turns sync off, and kee
   await phone.keyboard.press("Escape");
   await phone.getByRole("tab", { name: "Journey" }).click();
   await expect(phone.locator(".moments")).toContainText("Bash at the lake");
+});
+
+/** A phone and a laptop on the same account, with one photo on both. */
+async function twoDevices(browser: Browser, cloud: Cloud) {
+  const phone = await device(browser, cloud);
+  await turnOnSync(phone);
+  await addPhoto(phone, "Bash at the lake");
+  await expect.poll(() => cloud.files.size).toBe(1);
+  await uploaded(phone, cloud);
+  const code = await syncCode(phone);
+  const laptop = await device(browser, cloud, code);
+  await laptop.getByRole("button", { name: "Settings" }).click();
+  await laptop.getByRole("button", { name: "Link with a code" }).click();
+  await expect(laptop.locator("#backupStatus")).toContainText("1 file");
+  await laptop.keyboard.press("Escape");
+  await laptop.getByRole("tab", { name: "Journey" }).click();
+  await expect(laptop.locator(".moments")).toContainText("Bash at the lake");
+  return { phone, laptop, code };
+}
+
+async function deleteFromServer(page: Page, cloud: Cloud) {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator("#syncDelete").click();
+  await page.locator("#syncDelete").click();
+  await expect.poll(() => cloud.state).toBeNull();
+}
+
+test("deleted means deleted: another linked device stops syncing and never puts the data back", async ({ browser }) => {
+  const cloud = newCloud();
+  const { phone, laptop, code } = await twoDevices(browser, cloud);
+  await deleteFromServer(phone, cloud);
+
+  await laptop.reload(); // the laptop is opened again later
+  await expect(laptop.locator("#toast")).toContainText("Sync is off");
+  await laptop.getByLabel("Complete Check off this quest").click(); // a change that would normally sync
+  await laptop.getByRole("button", { name: "Collect" }).click();
+  await laptop.waitForTimeout(2500); // longer than the 1.2 s sync debounce
+  expect(cloud.state).toBeNull();
+  expect(cloud.files.size).toBe(0);
+
+  // The laptop keeps its own copy, and Settings says why sync stopped.
+  await laptop.getByRole("tab", { name: "Journey" }).click();
+  await expect(laptop.locator(".moments")).toContainText("Bash at the lake");
+  await laptop.getByRole("button", { name: "Settings" }).click();
+  await expect(laptop.locator("#syncStatus")).toContainText("That account was deleted from the server");
+  expect(await syncCode(laptop)).toBe("");
+
+  // Starting again is a new account with a new code.
+  await laptop.getByRole("button", { name: "Turn on sync" }).click();
+  await expect(laptop.locator("#syncStatus")).toContainText("synced");
+  expect(await syncCode(laptop)).not.toBe(code);
+  expect(cloud.state).not.toBeNull();
+});
+
+test("a deleted account's code can't be used to link a device", async ({ browser }) => {
+  const cloud = newCloud();
+  const { phone, code } = await twoDevices(browser, cloud);
+  await deleteFromServer(phone, cloud);
+  const tablet = await device(browser, cloud, code);
+  await tablet.getByRole("button", { name: "Settings" }).click();
+  await tablet.getByRole("button", { name: "Link with a code" }).click();
+  await expect(tablet.locator("#syncMsg")).toContainText("No account uses that code");
+  await expect(tablet.getByRole("button", { name: "Turn on sync" })).toBeVisible();
+  expect(cloud.state).toBeNull();
+});
+
+test("sync turned on while offline still makes the account once the server answers", async ({ browser }) => {
+  const cloud = newCloud();
+  const phone = await device(browser, cloud);
+  await phone.route("**/api/**", (r) => r.abort());
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await phone.getByRole("button", { name: "Turn on sync" }).click();
+  await expect(phone.locator("#syncStatus")).toContainText("offline");
+  await phone.unroute("**/api/**");
+  await serve(phone, cloud);
+  await phone.reload();
+  await expect.poll(() => cloud.state).not.toBeNull();
 });

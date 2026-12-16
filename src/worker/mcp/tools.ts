@@ -323,7 +323,7 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
   async update_quest(ctx, a) {
     const q = findQuest(ctx.S, a.id);
     const { id: _id, ...rest } = a;
-    Object.assign(q, clean(rest as QuestInput, true));
+    Object.assign(q, clean(rest, true));
     if (q.repeat !== "none" && !q.due) q.due = ctx.t;
     await ctx.save();
     return `Updated ${describe(q, ctx.t)}`;

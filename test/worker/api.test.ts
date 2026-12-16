@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { State } from "../../src/core/types";
 import { MAX_STATE_BYTES, handleApi, type ApiEnv } from "../../src/worker/api";
 import type { PushSender } from "../../src/worker/push";
+import { sha256Hex } from "../../src/core/vault";
 import { createD1, type TestD1 } from "../helpers/d1";
 import { createR2, type TestR2 } from "../helpers/r2";
 import { CODE, OTHER_CODE, emptyState, quest } from "../helpers/fixtures";
@@ -9,10 +10,28 @@ import { body as read } from "../helpers/http";
 
 let env: ApiEnv & { DB: TestD1; MEDIA: TestR2 };
 let push: Mock<PushSender>;
+/** Claude's connections in the fake OAuth provider: grant id → account id. */
+let grants: Map<string, string>;
+
+/** Lists one grant per page, so deleting has to follow the cursor. */
+const oauth = () =>
+  ({
+    listUserGrants: async (userId: string, opts?: { cursor?: string }) => {
+      const mine = [...grants].filter(([, user]) => user === userId).map(([id]) => ({ id }));
+      const at = Number(opts?.cursor ?? 0);
+      return { items: mine.slice(at, at + 1), ...(at + 1 < mine.length ? { cursor: String(at + 1) } : {}) };
+    },
+    revokeGrant: async (id: string) => {
+      grants.delete(id);
+    },
+  }) as unknown as ApiEnv["OAUTH_PROVIDER"];
+
 beforeEach(() => {
+  grants = new Map();
   env = {
     DB: createD1(),
     MEDIA: createR2(),
+    OAUTH_PROVIDER: oauth(),
     VAPID_PUBLIC_KEY: "test-public-key",
     VAPID_PRIVATE_JWK: "{}",
     VAPID_SUBJECT: "mailto:t@x",
@@ -35,8 +54,9 @@ function call(method: string, path: string, { body, code = CODE, raw }: CallOpti
   else if (body !== undefined) init.body = JSON.stringify(body);
   return handleApi(new Request(`https://q.test${path}`, init), env, { push });
 }
+/** Saves a state the way a device that just turned on sync does: `create` makes the account if it's missing. */
 const put = (state: State, extra: Record<string, unknown> = {}, code = CODE) =>
-  call("PUT", "/api/state", { body: { state, updatedAt: 2000, tz: "America/Chicago", ...extra }, code });
+  call("PUT", "/api/state", { body: { state, updatedAt: 2000, tz: "America/Chicago", create: true, ...extra }, code });
 const count = async (table: string) =>
   ((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>()) ?? { n: 0 }).n;
 
@@ -66,6 +86,15 @@ describe("state sync", () => {
     expect(await read(await put(state))).toEqual({ ok: true, updatedAt: 2000 });
     const got = await read(await call("GET", "/api/state"));
     expect(got).toEqual({ state, updatedAt: 2000, tz: "America/Chicago" });
+  });
+
+  it("only makes a new account when asked to", async () => {
+    const res = await put(emptyState(), { create: false, force: true });
+    expect(res.status).toBe(404);
+    expect(await read(res)).toEqual({ error: "no_account" });
+    expect(await count("users")).toBe(0);
+    await put(emptyState());
+    expect((await put(emptyState({ xp: 5 }), { create: false, updatedAt: 3000 })).status).toBe(200);
   });
 
   it("refuses an older write with 409 so the client pulls first", async () => {
@@ -102,6 +131,9 @@ describe("state sync", () => {
 
 describe("push subscriptions and outbox", () => {
   const endpoint = "https://push.example.com/send/abc";
+  beforeEach(async () => {
+    await put(emptyState());
+  });
 
   it("validates the endpoint", async () => {
     expect((await call("POST", "/api/subscribe", { body: { endpoint: "http://insecure" } })).status).toBe(400);
@@ -185,6 +217,64 @@ describe("delete my data", () => {
     expect(await count("media")).toBe(1); // the other account's
     expect(env.MEDIA.objects.size).toBe(1);
     expect((await call("GET", "/api/state", { code: OTHER_CODE })).status).toBe(200);
+  });
+
+  it("stays deleted: a device that still has the code can't bring any of it back", async () => {
+    await put(emptyState({ quests: [quest(1)] }));
+    await call("DELETE", "/api/account");
+    const upload = new Request("https://q.test/api/media/aaaaaaaa-0001", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${CODE}`, "content-length": "3" },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect((await put(emptyState({ quests: [quest(1)] }), { create: undefined, force: true })).status).toBe(404);
+    expect((await handleApi(upload, env, { push })).status).toBe(404);
+    expect((await call("POST", "/api/subscribe", { body: { endpoint: "https://push.example/1" } })).status).toBe(404);
+    await call("POST", "/api/test-push");
+    for (const table of ["users", "media", "subs", "outbox"]) expect(await count(table), table).toBe(0);
+    expect(env.MEDIA.objects.size).toBe(0);
+  });
+
+  it("an upload that finishes during the delete leaves no file behind", async () => {
+    await put(emptyState());
+    const store = env.MEDIA.put.bind(env.MEDIA);
+    env.MEDIA.put = (async (key: string, value: ReadableStream) => {
+      const saved = await store(key, value);
+      await env.DB.prepare("DELETE FROM users").run(); // the account goes while the file is being stored
+      return saved;
+    }) as unknown as typeof env.MEDIA.put;
+    const upload = new Request("https://q.test/api/media/aaaaaaaa-0001", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${CODE}`, "content-length": "3" },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect((await handleApi(upload, env, { push })).status).toBe(404);
+    expect(env.MEDIA.objects.size).toBe(0);
+    expect(await count("media")).toBe(0);
+  });
+
+  it("revokes every Claude connection for the account, and nobody else's", async () => {
+    await put(emptyState());
+    const [me, other] = [await sha256Hex(CODE), await sha256Hex(OTHER_CODE)];
+    grants = new Map([
+      ["a", me],
+      ["b", me],
+      ["c", other],
+    ]);
+    await call("DELETE", "/api/account");
+    expect([...grants.keys()]).toEqual(["c"]);
+  });
+
+  it("if revoking fails, it says so and the account is still there to try again", async () => {
+    await put(emptyState());
+    const revoke = vi.spyOn(env.OAUTH_PROVIDER, "listUserGrants").mockRejectedValueOnce(new Error("KV is down"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await call("DELETE", "/api/account")).status).toBe(500);
+    expect(await count("users")).toBe(1);
+    expect((await call("DELETE", "/api/account")).status).toBe(200);
+    expect(await count("users")).toBe(0);
+    revoke.mockRestore();
+    log.mockRestore();
   });
 
   it("needs the sync code", async () => {

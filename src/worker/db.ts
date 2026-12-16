@@ -24,6 +24,12 @@ export interface StoredUser {
   tz: string;
 }
 
+/**
+ * Ends an INSERT ... SELECT so it adds nothing once the account (?2) is deleted: work already under way
+ * when someone deletes their data can't leave any of it behind.
+ */
+const IF_ACCOUNT = "WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)";
+
 /* ---------- users ---------- */
 
 export async function userExists(db: D1Database, userId: string): Promise<boolean> {
@@ -46,7 +52,23 @@ export async function getUpdatedAt(db: D1Database, userId: string): Promise<numb
   return row ? row.updated_at : null;
 }
 
-export async function putUser(
+/** Saves to an account that exists. Returns false (and stores nothing) if it was deleted. */
+export async function updateUser(
+  db: D1Database,
+  userId: string,
+  state: unknown,
+  tz: string,
+  updatedAt: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare("UPDATE users SET state = ?2, tz = ?3, updated_at = ?4 WHERE id = ?1")
+    .bind(userId, JSON.stringify(state), tz, updatedAt)
+    .run();
+  return r.meta.changes > 0;
+}
+
+/** Saves a state, making the account if it's new. Only for a device that just turned on sync. */
+export async function createUser(
   db: D1Database,
   userId: string,
   state: unknown,
@@ -72,14 +94,16 @@ export async function usersWithPush(db: D1Database): Promise<Omit<UserRow, "upda
 
 /* ---------- push subscriptions ---------- */
 
-export async function addSub(db: D1Database, userId: string, endpoint: string, now: number): Promise<void> {
-  await db
+/** Returns false if the account doesn't exist. */
+export async function addSub(db: D1Database, userId: string, endpoint: string, now: number): Promise<boolean> {
+  const r = await db
     .prepare(
-      `INSERT INTO subs (endpoint, user_id, created_at) VALUES (?1, ?2, ?3)
+      `INSERT INTO subs (endpoint, user_id, created_at) SELECT ?1, ?2, ?3 ${IF_ACCOUNT}
        ON CONFLICT(endpoint) DO UPDATE SET user_id = ?2`,
     )
     .bind(endpoint, userId, now)
     .run();
+  return r.meta.changes > 0;
 }
 
 export async function removeSub(db: D1Database, userId: string, endpoint: string): Promise<void> {
@@ -100,11 +124,11 @@ export async function subsFor(db: D1Database, userId: string): Promise<string[]>
 
 /* ---------- reminders sent + outbox ---------- */
 
-/** Records that a reminder went out. Returns false if it was already recorded. */
+/** Records that a reminder went out. Returns false if it was already recorded, or the account is gone. */
 export async function markSent(db: D1Database, userId: string, key: string, now: number): Promise<boolean> {
   const r = await db
-    .prepare("INSERT OR IGNORE INTO sent (user_id, key, at) VALUES (?, ?, ?)")
-    .bind(userId, key, now)
+    .prepare(`INSERT OR IGNORE INTO sent (key, user_id, at) SELECT ?1, ?2, ?3 ${IF_ACCOUNT}`)
+    .bind(key, userId, now)
     .run();
   return r.meta.changes > 0;
 }
@@ -123,8 +147,8 @@ export async function enqueue(
   now: number,
 ): Promise<void> {
   await db
-    .prepare("INSERT INTO outbox (user_id, title, body, tag, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(userId, title, body, tag, now)
+    .prepare(`INSERT INTO outbox (title, user_id, body, tag, created_at) SELECT ?1, ?2, ?3, ?4, ?5 ${IF_ACCOUNT}`)
+    .bind(title, userId, body, tag, now)
     .run();
 }
 
@@ -145,6 +169,26 @@ export async function takeOutbox(db: D1Database, userId: string, now: number): P
     .bind(now - OUTBOX_KEEP_MS)
     .run();
   return results;
+}
+
+/* ---------- backed-up files ---------- */
+
+/** Records a stored file. Returns false if the account doesn't exist. */
+export async function recordMedia(
+  db: D1Database,
+  userId: string,
+  id: string,
+  size: number,
+  now: number,
+): Promise<boolean> {
+  const r = await db
+    .prepare(
+      `INSERT INTO media (id, user_id, size, created_at) SELECT ?1, ?2, ?3, ?4 ${IF_ACCOUNT}
+       ON CONFLICT (user_id, id) DO UPDATE SET size = excluded.size, created_at = excluded.created_at`,
+    )
+    .bind(id, userId, size, now)
+    .run();
+  return r.meta.changes > 0;
 }
 
 /* ---------- account deletion ---------- */

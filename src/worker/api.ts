@@ -1,25 +1,31 @@
 // The app's REST API: state sync, moment file backup, push subscriptions and the notification outbox.
 // Authenticated by the sync code as a bearer token; the server only stores its hash.
 import { isValidTimeZone } from "../core/dates";
+import { revokeGrants } from "./authorize";
 import {
   DEFAULT_TZ,
   addSub,
+  createUser,
   deleteUserRows,
   enqueue,
   getUpdatedAt,
   getUser,
-  putUser,
   removeSub,
   takeOutbox,
+  updateUser,
 } from "./db";
-import { json, readJson, userIdFromRequest } from "./http";
+import { json, noAccount, readJson, userIdFromRequest } from "./http";
 import { overLimit, tooMany, type LimitEnv } from "./limits";
 import { deleteAllMedia, handleMediaItem, listMedia } from "./media";
 import { pushUser, type PushSender } from "./push";
 
 export const MAX_STATE_BYTES = 1_000_000;
 
-export type ApiEnv = Pick<Env, "DB" | "MEDIA" | "VAPID_PUBLIC_KEY" | "VAPID_PRIVATE_JWK" | "VAPID_SUBJECT"> & LimitEnv;
+export type ApiEnv = Pick<
+  Env,
+  "DB" | "MEDIA" | "OAUTH_PROVIDER" | "VAPID_PUBLIC_KEY" | "VAPID_PRIVATE_JWK" | "VAPID_SUBJECT"
+> &
+  LimitEnv;
 export interface ApiDeps {
   push: PushSender;
 }
@@ -30,6 +36,8 @@ interface PutStateBody {
   updatedAt?: unknown;
   tz?: unknown;
   force?: unknown;
+  /** Sent only by a device that just turned on sync: make the account if it's missing. */
+  create?: unknown;
 }
 
 const isPushEndpoint = (s: unknown): s is string => {
@@ -43,7 +51,7 @@ const isPushEndpoint = (s: unknown): s is string => {
 const routes: Partial<Record<string, Handler>> = {
   async "GET /api/state"(_req, env, userId) {
     const user = await getUser(env.DB, userId);
-    return user ? json(user) : json({ error: "not_found" }, 404);
+    return user ? json(user) : noAccount();
   },
 
   async "PUT /api/state"(req, env, userId) {
@@ -70,6 +78,8 @@ const routes: Partial<Record<string, Handler>> = {
     const updatedAt = Number(body.updatedAt) || Date.now();
     const tz = isValidTimeZone(body.tz) ? body.tz : DEFAULT_TZ;
     const existing = await getUpdatedAt(env.DB, userId);
+    // Never bring a deleted account back: only turning on sync (with a new code) makes one.
+    if (existing === null && body.create !== true) return noAccount();
     if (existing !== null && existing > updatedAt && !body.force) {
       // another device saved something newer: the client should pull first
       return json({ error: "conflict", updatedAt: existing }, 409);
@@ -79,7 +89,8 @@ const routes: Partial<Record<string, Handler>> = {
       const prev = (await getUser(env.DB, userId))?.state as { vault?: unknown } | undefined;
       if (typeof prev?.vault === "string") sealed.vault = prev.vault;
     }
-    await putUser(env.DB, userId, body.state, tz, updatedAt);
+    if (existing === null) await createUser(env.DB, userId, body.state, tz, updatedAt);
+    else if (!(await updateUser(env.DB, userId, body.state, tz, updatedAt))) return noAccount();
     return json({ ok: true, updatedAt });
   },
 
@@ -90,14 +101,19 @@ const routes: Partial<Record<string, Handler>> = {
   async "POST /api/subscribe"(req, env, userId) {
     const { endpoint } = (await readJson<{ endpoint?: unknown }>(req)) || {};
     if (!isPushEndpoint(endpoint)) return json({ error: "bad_endpoint" }, 400);
-    await addSub(env.DB, userId, endpoint, Date.now());
-    return json({ ok: true });
+    return (await addSub(env.DB, userId, endpoint, Date.now())) ? json({ ok: true }) : noAccount();
   },
 
-  /** Delete my data: everything the server holds for this account, files included. Local data is untouched. */
+  /**
+   * Delete my data: everything the server holds for this account, files and Claude's access included.
+   * Local data is untouched. The account row goes after the files and grants, so if one of those fails
+   * the account is still there to try again. Files are swept twice to catch one uploaded in between.
+   */
   async "DELETE /api/account"(_req, env, userId) {
-    const files = await deleteAllMedia(env.MEDIA, userId);
+    await revokeGrants(env.OAUTH_PROVIDER, userId);
+    let files = await deleteAllMedia(env.MEDIA, userId);
     await deleteUserRows(env.DB, userId);
+    files += await deleteAllMedia(env.MEDIA, userId);
     return json({ ok: true, files });
   },
 

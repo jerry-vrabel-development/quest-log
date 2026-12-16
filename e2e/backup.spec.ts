@@ -1,6 +1,7 @@
 // Cloud backup of moment files: encrypted on the device, restored on another device, removed on delete.
 // The e2e server is static, so a small in-test fake stands in for the Worker's /api routes.
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { logMood } from "./helpers";
 
@@ -317,4 +318,68 @@ test("sync turned on while offline still makes the account once the server answe
   await serve(phone, cloud);
   await phone.reload();
   await expect.poll(() => cloud.state).not.toBeNull();
+});
+
+test("turning on sync asks you to save your code; downloading it answers, and it stays answered", async ({
+  browser,
+}) => {
+  const cloud = newCloud();
+  const phone = await device(browser, cloud);
+  const ask = phone.locator("#syncSave");
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await expect(ask).toBeHidden(); // nothing to save yet
+  await phone.getByRole("button", { name: "Turn on sync" }).click();
+  await expect(ask).toContainText("Save your sync code");
+
+  // Closing Settings without saving it keeps the line there, and nothing pops up.
+  await phone.reload();
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await expect(ask).toBeVisible();
+
+  const waiting = phone.waitForEvent("download");
+  await phone.getByRole("button", { name: "Download sync code" }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toBe("quest-log-sync-code.txt");
+  const code = await syncCode(phone);
+  const text = await readFile(await file.path(), "utf8");
+  expect(text).toContain(code);
+  expect(text).toContain(new URL(phone.url()).origin);
+  await expect(phone.locator("#syncMsg")).toContainText("Saved to your downloads");
+  await expect(ask).toBeHidden();
+  await expect(phone.getByText(code)).toHaveCount(0); // the code itself never goes on screen
+
+  await phone.reload();
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await expect(phone.locator("#syncStatus")).toContainText("synced");
+  await expect(ask).toBeHidden();
+  await expect(phone.getByRole("button", { name: "Download sync code" })).toBeVisible(); // still there when you need it
+});
+
+test("a device linked with the code isn't asked to save it", async ({ browser }) => {
+  const { laptop } = await twoDevices(browser, newCloud());
+  await laptop.getByRole("button", { name: "Settings" }).click();
+  await expect(laptop.getByRole("button", { name: "Download sync code" })).toBeVisible();
+  await expect(laptop.locator("#syncSave")).toBeHidden();
+});
+
+test("turning sync off warns you if the code was never saved, since it's forgotten here", async ({ browser }) => {
+  const phone = await device(browser, newCloud());
+  await turnOnSync(phone);
+  const asked: string[] = [];
+  phone.removeAllListeners("dialog");
+  phone.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await phone.getByRole("button", { name: "Settings" }).click();
+  const off = phone.getByRole("button", { name: "Turn off sync" });
+  await off.click();
+  await expect.poll(() => asked.at(-1)).toContain("You haven't saved your sync code");
+  const waiting = phone.waitForEvent("download");
+  await phone.getByRole("button", { name: "Download sync code" }).click();
+  await waiting;
+  await off.click();
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1]).not.toContain("You haven't saved");
+  expect(await syncCode(phone)).not.toBe(""); // both were cancelled, so sync is still on
 });

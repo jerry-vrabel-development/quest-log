@@ -16,7 +16,7 @@ import {
 import { XP_VALUES, completeQuest, level, moodLabel, queueReward, recordMood, streak } from "../../core/rules";
 import { upgradeState } from "../../core/state";
 import { REPEATS, type Mood, type Quest, type State } from "../../core/types";
-import { getUser, putUser } from "../db";
+import { getUser, updateUser } from "../db";
 
 /** A problem the model can fix (bad id, bad input). Returned as an isError tool result, not a protocol error. */
 export class ToolError extends Error {}
@@ -442,13 +442,14 @@ export async function callTool(
   now: number = Date.now(),
 ): Promise<string> {
   const user = await getUser(env.DB, userId);
-  if (!user) throw new ToolError("No Quest Log data found. Open the app, turn on sync in Settings, then reconnect.");
+  const gone = () => new ToolError("No Quest Log data found. Open the app, turn on sync in Settings, then reconnect.");
+  if (!user) throw gone();
   const S = upgradeState(user.state);
   const t = localYmd(now, user.tz);
   rollMissed(S.quests, t); // as in the app: missed repeating quests move to today
   const save = async () => {
     S.updatedAt = Date.now();
-    await putUser(env.DB, userId, S, user.tz, S.updatedAt);
+    if (!(await updateUser(env.DB, userId, S, user.tz, S.updatedAt))) throw gone(); // deleted just now
   };
   return impl[name]({ S, t, tz: user.tz, now, save }, args);
 }

@@ -14,7 +14,7 @@ import { hasNotif } from "./reminders";
 import { render } from "./render";
 import { applyTheme } from "./settings";
 import { S, onSave, prefs, saveLocal, setState } from "./store";
-import { tell } from "./toast";
+import { tell, toast } from "./toast";
 
 const SYNC_KEY = "quest-log-sync";
 /** Read by the service worker to fetch the push outbox. */
@@ -25,6 +25,10 @@ export const CODE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 interface SyncSettings {
   code?: string;
   push?: boolean;
+  /** A new code whose account isn't on the server yet. Only then may this device make one. */
+  fresh?: boolean;
+  /** Sync stopped here because the account was deleted from the server. */
+  ended?: boolean;
 }
 
 export let SYNC: SyncSettings = (() => {
@@ -132,9 +136,38 @@ function scheduleSync(): void {
   pushTimer = setTimeout(() => void pushState(), PUSH_DEBOUNCE_MS);
 }
 
+/** The server's answer for an account that was deleted (or never existed), as opposed to any other 404. */
+async function isGone(res: Response): Promise<boolean> {
+  if (res.status !== 404) return false;
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  return body?.error === "no_account";
+}
+
+/** The account was deleted on another device: stop syncing and forget its code. This device keeps its data. */
+async function endSync(code: string): Promise<void> {
+  if (SYNC.code !== code) return; // already stopped, or on another account by now
+  clearTimeout(pushTimer);
+  SYNC = { ended: true };
+  syncStatus = "";
+  saveSync();
+  updateSyncUI();
+  synced();
+  if (!$<HTMLDialogElement>("#settings").open)
+    toast("sync", "Sync is off", "That account was deleted. Your quests are still on this device.");
+  await dropPush();
+}
+
+/** The account is on the server now, so this device may never make it again. */
+function settled(code: string): void {
+  if (!SYNC.fresh || SYNC.code !== code) return; // a late answer may be about the previous account
+  delete SYNC.fresh;
+  saveSync();
+}
+
 /** Uploads local state. A 409 means another device saved newer data, so pull instead. */
 export async function pushState(force = false): Promise<void> {
-  if (!SYNC.code) return;
+  const code = SYNC.code;
+  if (!code) return;
   // A device that hasn't synced yet (just linked) must take the server's copy first, never overwrite it.
   if (!S.updatedAt && !force) {
     await pullState();
@@ -144,10 +177,11 @@ export async function pushState(force = false): Promise<void> {
     const res = await apiFetch("/api/state", {
       method: "PUT",
       body: JSON.stringify({
-        state: await sealedState(SYNC.code),
+        state: await sealedState(code),
         updatedAt: S.updatedAt || Date.now(),
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
         force,
+        create: SYNC.fresh === true,
       }),
     });
     if (res.status === 409) {
@@ -158,6 +192,11 @@ export async function pushState(force = false): Promise<void> {
       retryAfterPause();
       return;
     }
+    if (await isGone(res)) {
+      await endSync(code);
+      return;
+    }
+    if (res.ok) settled(code);
     setSyncStatus(res.ok ? "synced" : "error");
   } catch {
     setSyncStatus("offline");
@@ -166,12 +205,15 @@ export async function pushState(force = false): Promise<void> {
 
 /** Downloads server state if it's newer; uploads ours if ours is newer. */
 export async function pullState(): Promise<void> {
-  if (!SYNC.code) return;
+  const code = SYNC.code;
+  if (!code) return;
   try {
     const res = await apiFetch("/api/state");
-    if (res.status === 404) {
-      await pushState(true); // first device: upload
-      synced();
+    if (await isGone(res)) {
+      if (SYNC.fresh) {
+        await pushState(true); // sync was just turned on here: make the account
+        synced();
+      } else await endSync(code);
       return;
     }
     if (res.status === 429) {
@@ -182,12 +224,13 @@ export async function pullState(): Promise<void> {
       setSyncStatus("error");
       return;
     }
+    settled(code);
     const remote = (await res.json()) as { state: SharedState; updatedAt?: number };
     const theirs = remote.updatedAt || 0;
     const ours = S.updatedAt || 0;
     if (theirs > ours) {
       // If the sealed part can't be opened, keep what's here rather than lose private data.
-      const opened = await openState(SYNC.code, remote.state);
+      const opened = await openState(code, remote.state);
       if (!opened) {
         setSyncStatus("error");
         return;
@@ -240,27 +283,34 @@ export async function subscribePush(): Promise<boolean> {
   return SYNC.push;
 }
 
-async function unsubscribePush(): Promise<void> {
+/** Ends this browser's push subscription. `tellServer` runs first, while the account can still be named. */
+async function dropPush(tellServer?: (endpoint: string) => Promise<unknown>): Promise<void> {
   try {
     // getRegistration() answers at once; `ready` would wait forever where no service worker runs.
     const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
     const sub = await reg?.pushManager.getSubscription();
-    if (sub) {
-      await apiFetch("/api/subscribe", { method: "DELETE", body: JSON.stringify({ endpoint: sub.endpoint }) });
-      await sub.unsubscribe();
-    }
+    if (!sub) return;
+    await tellServer?.(sub.endpoint);
+    await sub.unsubscribe();
   } catch {
     /* best effort */
   }
+}
+
+async function unsubscribePush(): Promise<void> {
+  await dropPush((endpoint) => apiFetch("/api/subscribe", { method: "DELETE", body: JSON.stringify({ endpoint }) }));
   SYNC.push = false;
 }
 
-async function startSync(code: string): Promise<void> {
-  SYNC = { code, push: false };
+/** Starts syncing with a code; `fresh` for a new one. Returns false if no account uses it. */
+async function startSync(code: string, fresh = false): Promise<boolean> {
+  SYNC = { code, push: false, ...(fresh ? { fresh } : {}) };
   saveSync();
   await pullState();
+  if (SYNC.code !== code) return false;
   if (hasNotif && Notification.permission === "granted") await subscribePush();
   updateSyncUI();
+  return true;
 }
 
 let account = { code: "", label: "" };
@@ -292,8 +342,9 @@ export function updateSyncUI(): void {
     : "turn on reminders above";
   const label = SYNC.code ? accountLabel(SYNC.code) : "";
   $("#syncStatus").textContent =
-    on ?
-      `On${syncStatus ? " · " + syncStatus : ""}${label ? " · account " + label : ""}. Push reminders: ${pushText}.`
+    on ? `On${syncStatus ? " · " + syncStatus : ""}${label ? " · account " + label : ""}. Push reminders: ${pushText}.`
+    : SYNC.ended ?
+      "Off. That account was deleted from the server, so sync stopped here. Your quests are still on this device. Turn on sync to start a new account."
     : "Off. Turn on to sync devices and get push reminders when the app is closed.";
   $("#syncOn").hidden = on;
   $("#syncLink").hidden = on;
@@ -327,7 +378,10 @@ async function deleteServerData(): Promise<void> {
     () => false, // offline, or the server didn't answer
   );
   if (!ok) {
-    tell("#syncMsg", "Couldn't delete. The server didn't answer. Nothing was changed; try again when you're online.");
+    tell(
+      "#syncMsg",
+      "Couldn't finish deleting, so some data may still be on the server. Check your connection and try again.",
+    );
     return;
   }
   await unsubscribePush();
@@ -335,7 +389,10 @@ async function deleteServerData(): Promise<void> {
   saveSync();
   updateSyncUI();
   synced();
-  tell("#syncMsg", "Deleted from the server. Sync is off. Everything is still here on this device.");
+  tell(
+    "#syncMsg",
+    "Deleted from the server for good. Sync is off and any connected assistant is cut off. Everything is still here on this device.",
+  );
 }
 
 export function initSync(): void {
@@ -347,7 +404,7 @@ export function initSync(): void {
   }
   onSave(scheduleSync);
   $("#syncOn").onclick = async () => {
-    await startSync(newCode());
+    await startSync(newCode(), true);
     tell("#syncMsg", "Sync is on. Use 'Copy sync code' to link another device.");
   };
   $("#syncLink").onclick = async () => {
@@ -356,8 +413,16 @@ export function initSync(): void {
       if (code) alert("That doesn't look like a sync code.");
       return;
     }
+    const before = S.updatedAt;
     S.updatedAt = 0; // let the server copy win
-    await startSync(code);
+    if (!(await startSync(code))) {
+      S.updatedAt ||= before;
+      SYNC = {}; // nothing ended here: the code just didn't match
+      saveSync();
+      updateSyncUI();
+      tell("#syncMsg", "No account uses that code. Check it, or it may have been deleted. Nothing here changed.");
+      return;
+    }
     tell("#syncMsg", "Linked. This device now shares your quests.");
   };
   $("#syncCopy").onclick = async () => {

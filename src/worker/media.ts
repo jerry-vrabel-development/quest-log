@@ -6,7 +6,8 @@
 //   GET    /api/media/:id    fetch it back
 //   DELETE /api/media/:id    remove it
 import { MEDIA_QUOTA_BYTES, SEALED_MAX_BYTES } from "../core/vault";
-import { json } from "./http";
+import { recordMedia, userExists } from "./db";
+import { json, noAccount } from "./http";
 
 export type MediaEnv = Pick<Env, "DB" | "MEDIA">;
 
@@ -47,16 +48,15 @@ export async function handleMediaItem(req: Request, env: MediaEnv, userId: strin
     const length = Number(req.headers.get("content-length"));
     if (!req.body || !Number.isInteger(length) || length <= 0) return json({ error: "length_required" }, 411);
     if (length > SEALED_MAX_BYTES) return json({ error: "too_large" }, 413);
+    if (!(await userExists(env.DB, userId))) return noAccount();
     if ((await used(env.DB, userId, id)) + length > MEDIA_QUOTA_BYTES) return json({ error: "quota" }, 413);
     const obj = await env.MEDIA.put(key(userId, id), req.body, {
       httpMetadata: { contentType: "application/octet-stream" },
     });
-    await env.DB.prepare(
-      "INSERT INTO media (user_id, id, size, created_at) VALUES (?, ?, ?, ?) " +
-        "ON CONFLICT (user_id, id) DO UPDATE SET size = excluded.size, created_at = excluded.created_at",
-    )
-      .bind(userId, id, obj.size, Date.now())
-      .run();
+    if (!(await recordMedia(env.DB, userId, id, obj.size, Date.now()))) {
+      await env.MEDIA.delete(key(userId, id)); // the account was deleted during the upload
+      return noAccount();
+    }
     return json({ ok: true, size: obj.size });
   }
 

@@ -9,6 +9,18 @@ export interface GrantProps {
   userId: string;
 }
 
+/** Ends every connection (Claude or another assistant) to an account. Safe to run again if it fails partway. */
+export async function revokeGrants(oauth: Env["OAUTH_PROVIDER"], userId: string): Promise<void> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await oauth.listUserGrants(userId, cursor ? { cursor } : {});
+    ids.push(...page.items.map((g) => g.id));
+    cursor = page.cursor;
+  } while (cursor);
+  for (const id of ids) await oauth.revokeGrant(id, userId);
+}
+
 /** A text field from a submitted form ("" if missing or a file). */
 const field = (form: FormData, name: string): string => {
   const v = form.get(name);

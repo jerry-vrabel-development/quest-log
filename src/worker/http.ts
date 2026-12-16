@@ -15,6 +15,9 @@ export function json(data: unknown, status = 200): Response {
   });
 }
 
+/** The account was deleted, or never existed. The app ends sync on this answer, so nothing else may use it. */
+export const noAccount = (): Response => json({ error: "no_account" }, 404);
+
 export function html(body: string, status = 200): Response {
   return new Response(body, {
     status,

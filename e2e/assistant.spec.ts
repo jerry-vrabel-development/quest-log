@@ -77,12 +77,14 @@ test("the sync section's button says what it does: it copies the code, and never
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await withSync(page);
   await openSettings(page);
+  await expect(page.locator("#syncSave")).toBeVisible();
   await page.locator("#syncBox").getByRole("button", { name: "Copy sync code" }).click();
   // The message has to be on top, not behind the dialog: toBeVisible() can't tell, a trial click can.
   const copied = page.getByText("Code copied");
   await copied.click({ trial: true, timeout: 5000 });
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE);
   await expect(page.getByText(CODE)).toHaveCount(0);
+  await expect(page.locator("#syncSave")).toBeHidden(); // copying it counts as saving it
 });
 
 test("turning sync off replaces the last message, and closing Settings clears it", async ({ page }) => {

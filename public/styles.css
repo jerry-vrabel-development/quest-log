@@ -638,6 +638,14 @@ legend {
   gap: 6px;
 }
 
+/* A quiet reminder in Settings until the sync code is copied or downloaded. */
+.sync-save {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  font-size: 0.85rem;
+}
+
 /* ---------- the Log (check-ins) ---------- */
 .mood-row {
   display: grid;

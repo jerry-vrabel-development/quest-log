@@ -2,8 +2,9 @@
 // Implements the slice of the D1 API the Worker uses: prepare().bind().first() / .run() / .all().
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 
-const SCHEMA = readFileSync(new URL("../../schema.sql", import.meta.url), "utf8");
+const SCHEMA = readFileSync(fileURLToPath(new URL("../../schema.sql", import.meta.url).href), "utf8");
 /** node:sqlite rows have a null prototype; copy them into plain objects like D1 returns. */
 const plain = <T>(row: unknown): T | null => (row ? { ...row } : null) as T | null;
 

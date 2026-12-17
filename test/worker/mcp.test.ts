@@ -304,12 +304,29 @@ describe("get_summary for a calendar period", () => {
     expect(text).toContain("Today is 2026-10-22. Week of 2026-10-19 to 2026-10-25 (so far):");
     expect(text).toContain("4 quests completed, 55 XP earned · by area: Pet 2, Home 1, Programming 1");
     expect(text).toContain("Most active day: 2026-10-20 (2 quests)");
-    expect(text).toContain("Wins, biggest first: Ship the release, Tidy desk");
+    expect(text).toContain("Wins, biggest first:\n  Ship the release\n  Tidy desk\n");
     expect(text).toContain("Routines kept up: Walk Bash (2 times)");
     expect(text).toContain("Badges earned: Kindling");
     expect(text).toContain("Loot found: 1");
     expect(text).toContain("Comebacks: 1");
     expect(text).not.toContain("Sunday's one");
+  });
+
+  it("gives each win its own line, commas and all, and says how many it left out", async () => {
+    const wins = Array.from({ length: 27 }, (_, i) => ({ name: `Fixed a, b and c #${String(i)}`, done: true, xp: 50 }));
+    await tool("add_quests", { quests: wins.slice(0, 25) });
+    await tool("add_quests", { quests: wins.slice(25) });
+    const { text } = await tool("get_summary", { period: "day" });
+    expect(text.split("\n").filter((l) => /^ {2}Fixed a, b and c #\d+$/.test(l))).toHaveLength(25);
+    expect(text).toContain("\n  and 2 more\n");
+  });
+
+  it("gives each of the user's notes its own line", async () => {
+    const S = await state();
+    S.notes = ["One, two", "Three"].map((text, i) => ({ at: i, day: "2026-10-22", text }));
+    await env.DB.prepare("UPDATE users SET state = ?").bind(JSON.stringify(S)).run();
+    const { text } = await tool("get_summary", { period: "day" });
+    expect(text).toContain('The user\'s own notes:\n  "One, two"\n  "Three"');
   });
 
   it("back steps to earlier periods, across the month end", async () => {
@@ -326,6 +343,15 @@ describe("get_summary for a calendar period", () => {
     const asNumber = await tool("get_summary", { period: "month", back: 1 });
     expect(await tool("get_summary", { period: "month", back: "1" })).toEqual(asNumber);
     expect(asNumber.isError).toBe(false);
+  });
+
+  it("sums up a year and all time, and says when the record began", async () => {
+    const year = (await tool("get_summary", { period: "year" })).text;
+    expect(year).toContain("Year 2026-01-01 to 2026-12-31 (so far; the record starts 2026-09-30):");
+    expect(year).toContain("6 quests completed, 95 XP earned");
+    const all = (await tool("get_summary", { period: "all", back: 0 })).text;
+    expect(all).toContain("All time, 2026-09-30 to 2026-10-22 (so far; the record starts 2026-09-30):");
+    expect((await tool("get_summary", { period: "year", back: 1 })).text).toContain("Nothing in the record");
   });
 
   it("uses the user's time zone for today", async () => {
@@ -356,7 +382,8 @@ describe("get_summary for a calendar period", () => {
   });
 
   it.each([
-    [{ period: "year" }, "period must be one of: day, week, month"],
+    [{ period: "decade" }, "period must be one of: day, week, month, year, all"],
+    [{ period: "all", back: 1 }, "back doesn't go with all"],
     [{ period: "week", back: -1 }, "back must be a whole number from 0 to 120"],
     [{ period: "week", back: 1.5 }, "back must be a whole number from 0 to 120"],
     [{ period: "week", back: "soon" }, "back must be a whole number from 0 to 120"],

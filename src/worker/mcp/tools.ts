@@ -16,7 +16,7 @@ import {
 import { XP_VALUES, completeQuest, level, moodLabel, queueReward, recordMood, streak } from "../../core/rules";
 import { splitWins } from "../../core/report";
 import { upgradeState } from "../../core/state";
-import { SUMMARY_PERIODS, summarize, summaryRange, type SummaryPeriod } from "../../core/summary";
+import { SUMMARY_PERIODS, summaryFor, type SummaryPeriod } from "../../core/summary";
 import { REPEATS, type Mood, type Quest, type State } from "../../core/types";
 import { getUser, updateUser } from "../db";
 
@@ -188,16 +188,21 @@ export const TOOLS = [
     name: "get_summary",
     title: "Get progress summary",
     description:
-      "How things are actually going. With period: what happened in one calendar day, week (Monday to Sunday) or month, with wins by name; use it for 'how was my month?' or a weekly write-up. Without it: level, streak, quests and mood per day over the last N days. Say what happened, and never frame a quieter period as a drop.",
+      "How things are actually going. With period: what happened in one calendar day, week (Monday to Sunday), month or year, or in all time, with wins by name; use it for 'how was my month?', a weekly write-up or a look back at the year. Without it: level, streak, quests and mood per day over the last N days. Say what happened, and never frame a quieter period as a drop.",
     inputSchema: {
       type: "object",
       properties: {
-        period: { type: "string", enum: SUMMARY_PERIODS, description: "A calendar period. Don't combine with days." },
+        period: {
+          type: "string",
+          enum: SUMMARY_PERIODS,
+          description: "A calendar period, or all for everything on record. Don't combine with days.",
+        },
         back: {
           type: "integer",
           minimum: 0,
           maximum: MAX_BACK,
-          description: "With period: how many periods ago. 0 = the current one (default), 1 = last week or month.",
+          description:
+            "With period: how many periods ago. 0 = the current one (default), 1 = last week, month or year. Not with all.",
         },
         days: {
           type: "integer",
@@ -283,7 +288,13 @@ const sealedNote = (S: State): string[] =>
   : [];
 
 const isPeriod = (v: unknown): v is SummaryPeriod => (SUMMARY_PERIODS as readonly unknown[]).includes(v);
-const PERIOD_TITLE: Record<SummaryPeriod, string> = { day: "Day", week: "Week of", month: "Month of" };
+const PERIOD_TITLE: Record<SummaryPeriod, string> = {
+  day: "Day",
+  week: "Week of",
+  month: "Month of",
+  year: "Year",
+  all: "All time,",
+};
 
 /** One calendar period, from the same engine as Journey's summary (#36). Only lines with something in them. */
 function periodSummary(S: State, t: string, tz: string, a: Args): string {
@@ -298,14 +309,21 @@ function periodSummary(S: State, t: string, tz: string, a: Args): string {
   if (typeof back !== "number" || !Number.isInteger(back) || back < 0 || back > MAX_BACK)
     throw new ToolError(`back must be a whole number from 0 to ${MAX_BACK}.`);
 
-  const range = summaryRange(period, t, back);
+  if (period === "all" && back) throw new ToolError("back doesn't go with all: it's one period.");
+
+  const { range, since, summary: s } = summaryFor(S, { period, today: t, back, tz });
   const { start, end } = range;
-  const s = summarize(S, range, tz);
   const { wins, routines } = splitWins(S, start, end);
   const dates = start === end ? start : `${start} to ${end}`;
-  const lines = [`Today is ${t}. ${PERIOD_TITLE[period]} ${dates}${back ? "" : " (so far)"}:`];
+  const about = [...(back ? [] : ["so far"]), ...(since ? [`the record starts ${since}`] : [])].join("; ");
+  const lines = [`Today is ${t}. ${PERIOD_TITLE[period]} ${dates}${about ? ` (${about})` : ""}:`];
   const add = (label: string, text: string | number | null) => {
     if (text) lines.push(`${label}: ${text}`);
+  };
+
+  // One per line, since names and notes have commas of their own.
+  const addList = (label: string, items: string[]) => {
+    if (items.length) lines.push(`${label}:`, ...indent(items));
   };
 
   if (s.empty) lines.push("Nothing in the record for this time.");
@@ -317,7 +335,7 @@ function periodSummary(S: State, t: string, tz: string, a: Args): string {
   add("Most active day", s.busiest && `${s.busiest.day} (${plural(s.busiest.quests, "quest")})`);
   const named = wins.slice(0, MAX_WINS).map((e) => e.name);
   const more = wins.length - named.length;
-  add("Wins, biggest first", named.join(", ") + (more ? `, and ${more} more` : ""));
+  addList("Wins, biggest first", more ? [...named, `and ${more} more`] : named);
   add("Routines kept up", routines.map(([name, n]) => `${name} (${plural(n, "time")})`).join(", "));
   add("Badges earned", s.badges.join(", "));
   add("Loot found", s.loot);
@@ -329,7 +347,10 @@ function periodSummary(S: State, t: string, tz: string, a: Args): string {
     for (const m of S.moods)
       if (m.note && m.day >= start && m.day <= end) lines.push(`  ${m.day}: ${m.v}/10 ("${m.note}")`);
   }
-  add("The user's own notes", s.notes.map((n) => `"${n}"`).join(", "));
+  addList(
+    "The user's own notes",
+    s.notes.map((n) => `"${n}"`),
+  );
   return [...lines, ...sealedNote(S)].join("\n");
 }
 

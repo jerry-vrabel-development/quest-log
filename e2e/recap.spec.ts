@@ -147,6 +147,7 @@ test("it ends on a moment they kept, when there is one", async ({ page }) => {
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`every recap screen passes axe and fits a small phone (${colorScheme})`, async ({ page }) => {
+    test.slow(); // seven screens, each scanned by axe: about 27 s on iPhone's engine
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.setViewportSize({ width: 320, height: 480 });
     await openJourney(page, "2026-12-28T10:00:00");

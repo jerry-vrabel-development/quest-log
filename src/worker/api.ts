@@ -1,5 +1,6 @@
 // The app's REST API: state sync, moment file backup, push subscriptions and the notification outbox.
 // Authenticated by the sync code as a bearer token; the server only stores its hash.
+import { MAX_STATE_BYTES, byteLength } from "../core/room";
 import { isValidTimeZone } from "../core/dates";
 import { revokeGrants } from "./authorize";
 import {
@@ -18,8 +19,6 @@ import { json, noAccount, readJson, userIdFromRequest } from "./http";
 import { overLimit, tooMany, type LimitEnv } from "./limits";
 import { deleteAllMedia, handleMediaItem, listMedia } from "./media";
 import { pushUser, type PushSender } from "./push";
-
-export const MAX_STATE_BYTES = 1_000_000;
 
 export type ApiEnv = Pick<
   Env,
@@ -56,7 +55,7 @@ const routes: Partial<Record<string, Handler>> = {
 
   async "PUT /api/state"(req, env, userId) {
     const text = await req.text();
-    if (text.length > MAX_STATE_BYTES) return json({ error: "too_large" }, 413);
+    if (byteLength(text) > MAX_STATE_BYTES) return json({ error: "too_large" }, 413);
     let body: PutStateBody | null;
     try {
       body = JSON.parse(text) as PutStateBody | null;

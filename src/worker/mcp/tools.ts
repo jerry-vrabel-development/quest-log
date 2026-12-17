@@ -14,7 +14,9 @@ import {
   type QuestInput,
 } from "../../core/quests";
 import { XP_VALUES, completeQuest, level, moodLabel, queueReward, recordMood, streak } from "../../core/rules";
+import { splitWins } from "../../core/report";
 import { upgradeState } from "../../core/state";
+import { SUMMARY_PERIODS, summarize, summaryRange, type SummaryPeriod } from "../../core/summary";
 import { REPEATS, type Mood, type Quest, type State } from "../../core/types";
 import { getUser, updateUser } from "../db";
 
@@ -23,6 +25,9 @@ export class ToolError extends Error {}
 
 const MAX_BATCH = 25;
 const MAX_SUMMARY_DAYS = 60;
+const MAX_BACK = 120;
+/** Wins named in a period's summary: plenty for a write-up, without flooding a busy month. */
+const MAX_WINS = 25;
 
 const questInput = {
   type: "object",
@@ -183,10 +188,24 @@ export const TOOLS = [
     name: "get_summary",
     title: "Get progress summary",
     description:
-      "Level, XP, streak, badges, quests completed and mood check-ins (with notes) over the last N days. Use it to see how the user's week is actually going.",
+      "How things are actually going. With period: what happened in one calendar day, week (Monday to Sunday) or month, with wins by name; use it for 'how was my month?' or a weekly write-up. Without it: level, streak, quests and mood per day over the last N days. Say what happened, and never frame a quieter period as a drop.",
     inputSchema: {
       type: "object",
-      properties: { days: { type: "integer", minimum: 1, maximum: MAX_SUMMARY_DAYS, description: "Default 7." } },
+      properties: {
+        period: { type: "string", enum: SUMMARY_PERIODS, description: "A calendar period. Don't combine with days." },
+        back: {
+          type: "integer",
+          minimum: 0,
+          maximum: MAX_BACK,
+          description: "With period: how many periods ago. 0 = the current one (default), 1 = last week or month.",
+        },
+        days: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_SUMMARY_DAYS,
+          description: "Without period: how many days. Default 7.",
+        },
+      },
     },
     annotations: { readOnlyHint: true },
   },
@@ -255,6 +274,59 @@ function findMood(S: State, id: unknown): Mood {
 }
 
 const isSealed = (S: State) => typeof (S as { vault?: unknown }).vault === "string";
+
+const sealedNote = (S: State): string[] =>
+  isSealed(S) ?
+    [
+      "(Check-ins, notes and moments are end-to-end encrypted on the user's device. Only check-ins logged through Claude since the app last synced show here.)",
+    ]
+  : [];
+
+const isPeriod = (v: unknown): v is SummaryPeriod => (SUMMARY_PERIODS as readonly unknown[]).includes(v);
+const PERIOD_TITLE: Record<SummaryPeriod, string> = { day: "Day", week: "Week of", month: "Month of" };
+
+/** One calendar period, from the same engine as Journey's summary (#36). Only lines with something in them. */
+function periodSummary(S: State, t: string, tz: string, a: Args): string {
+  const { period, back = 0 } = a;
+  if (!isPeriod(period)) throw new ToolError(`period must be one of: ${SUMMARY_PERIODS.join(", ")}.`);
+  if (a.days !== undefined) throw new ToolError("Use either period or days, not both.");
+  if (typeof back !== "number" || !Number.isInteger(back) || back < 0 || back > MAX_BACK)
+    throw new ToolError(`back must be a whole number from 0 to ${MAX_BACK}.`);
+
+  const range = summaryRange(period, t, back);
+  const { start, end } = range;
+  const s = summarize(S, range, tz);
+  const { wins, routines } = splitWins(S, start, end);
+  const dates = start === end ? start : `${start} to ${end}`;
+  const lines = [`Today is ${t}. ${PERIOD_TITLE[period]} ${dates}${back ? "" : " (so far)"}:`];
+  const add = (label: string, text: string | number | null) => {
+    if (text) lines.push(`${label}: ${text}`);
+  };
+
+  if (s.empty) lines.push("Nothing in the record for this time.");
+  const did = [s.quests && `${plural(s.quests, "quest")} completed`, s.xp && `${s.xp} XP earned`].filter(Boolean);
+  if (did.length) {
+    const areas = s.areas.map(([area, n]) => `${area} ${n}`).join(", ");
+    lines.push(did.join(", ") + (areas ? ` · by area: ${areas}` : ""));
+  }
+  add("Most active day", s.busiest && `${s.busiest.day} (${plural(s.busiest.quests, "quest")})`);
+  const named = wins.slice(0, MAX_WINS).map((e) => e.name);
+  const more = wins.length - named.length;
+  add("Wins, biggest first", named.join(", ") + (more ? `, and ${more} more` : ""));
+  add("Routines kept up", routines.map(([name, n]) => `${name} (${plural(n, "time")})`).join(", "));
+  add("Badges earned", s.badges.join(", "));
+  add("Loot found", s.loot);
+  add("Comebacks", s.comebacks);
+  if (s.mood) {
+    const { low, high, average, checks } = s.mood;
+    const values = low === high ? `${low}` : `${low} to ${high}`;
+    add("Mood", `${values} out of 10, average ${Math.round(average * 10) / 10}, from ${plural(checks, "check-in")}`);
+    for (const m of S.moods)
+      if (m.note && m.day >= start && m.day <= end) lines.push(`  ${m.day}: ${m.v}/10 ("${m.note}")`);
+  }
+  add("The user's own notes", s.notes.map((n) => `"${n}"`).join(", "));
+  return [...lines, ...sealedNote(S)].join("\n");
+}
 
 /** One check-in as a line the model can refer back to by id. */
 function describeMood(m: Mood, tz: string): string {
@@ -390,7 +462,9 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
     return `Deleted the ${m.day} check-in (mood ${m.v}/10).${xpChange ? ` ${xpChange} XP.` : ""}`;
   },
 
-  get_summary({ S, t }, a) {
+  get_summary({ S, t, tz }, a) {
+    if (a.period !== undefined) return periodSummary(S, t, tz, a);
+    if (a.back !== undefined) throw new ToolError("back needs a period: day, week or month.");
     const days = Math.min(MAX_SUMMARY_DAYS, Math.max(1, Number(a.days) || 7));
     const since = addDays(t, -(days - 1));
     const recent = S.log.filter((e) => e.day >= since);
@@ -414,12 +488,6 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
     const areas = Object.entries(byCat)
       .map(([k, v]) => `${k} ${v}`)
       .join(", ");
-    const sealedNote =
-      isSealed(S) ?
-        [
-          "(Check-ins, notes and moments are end-to-end encrypted on the user's device. Only check-ins logged through Claude since the app last synced show here.)",
-        ]
-      : [];
     return [
       `Today is ${t}. Last ${days} days:`,
       `Level ${lv.l} (${S.xp} XP total, ${lv.into}/${lv.need} to next) · current streak ${plural(st, "day")}`,
@@ -428,7 +496,7 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
       `Badges earned: ${Object.keys(S.badges).length}`,
       "Per day:",
       ...perDay,
-      ...sealedNote,
+      ...sealedNote(S),
     ].join("\n");
   },
 };

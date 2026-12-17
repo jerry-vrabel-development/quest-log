@@ -287,7 +287,12 @@ const PERIOD_TITLE: Record<SummaryPeriod, string> = { day: "Day", week: "Week of
 
 /** One calendar period, from the same engine as Journey's summary (#36). Only lines with something in them. */
 function periodSummary(S: State, t: string, tz: string, a: Args): string {
-  const { period, back = 0 } = a;
+  const { period } = a;
+  // An app still holding this tool's old description doesn't know `back` is a number, and sends text.
+  const back =
+    typeof a.back === "string" && /^\d+$/.test(a.back) ? Number(a.back)
+    : a.back === undefined ? 0
+    : a.back;
   if (!isPeriod(period)) throw new ToolError(`period must be one of: ${SUMMARY_PERIODS.join(", ")}.`);
   if (a.days !== undefined) throw new ToolError("Use either period or days, not both.");
   if (typeof back !== "number" || !Number.isInteger(back) || back < 0 || back > MAX_BACK)

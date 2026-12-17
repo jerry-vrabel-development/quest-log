@@ -322,6 +322,12 @@ describe("get_summary for a calendar period", () => {
     expect((await tool("get_summary", { period: "day", back: 2 })).text).toContain("Day 2026-10-20:");
   });
 
+  it("takes back as text too, which an app holding the tool's old description sends", async () => {
+    const asNumber = await tool("get_summary", { period: "month", back: 1 });
+    expect(await tool("get_summary", { period: "month", back: "1" })).toEqual(asNumber);
+    expect(asNumber.isError).toBe(false);
+  });
+
   it("uses the user's time zone for today", async () => {
     vi.setSystemTime(Date.parse("2026-11-01T04:30:00Z")); // still 11:30 p.m. on Oct 31 in Chicago
     expect((await tool("get_summary", { period: "month" })).text).toContain("Month of 2026-10-01 to 2026-10-31");
@@ -353,7 +359,10 @@ describe("get_summary for a calendar period", () => {
     [{ period: "year" }, "period must be one of: day, week, month"],
     [{ period: "week", back: -1 }, "back must be a whole number from 0 to 120"],
     [{ period: "week", back: 1.5 }, "back must be a whole number from 0 to 120"],
-    [{ period: "week", back: "1" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: "soon" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: "" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: "121" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: null }, "back must be a whole number from 0 to 120"],
     [{ back: 1 }, "back needs a period"],
     [{ period: "week", days: 7 }, "Use either period or days, not both"],
   ])("explains bad input %j", async (args, message) => {

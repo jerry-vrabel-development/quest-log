@@ -14,6 +14,9 @@ import type { LogEvent, State } from "./types";
 
 type Entry<T extends LogEvent["t"]> = Extract<LogEvent, { t: T }>;
 
+/** Badges that used to have another name. The log keeps the name a badge had when it was earned. */
+const OLD_NAMES: Partial<Record<string, string>> = { "bash-bff": "Bash's Best Friend" };
+
 /** Returns the log with the dropped entries back in place, or the same log if there are none. */
 export function restoreDropped(S: Pick<State, "quests" | "badges" | "log">): LogEvent[] {
   const quests = S.log.filter((e): e is Entry<"quest"> => e.t === "quest");
@@ -34,10 +37,19 @@ export function restoreDropped(S: Pick<State, "quests" | "badges" | "log">): Log
 
   const badgeAt = new Map(badges.map((e) => [e.at, e]));
   const named = new Set(badges.map((e) => e.name));
+  /** Second copies of a renamed badge, added by the first version of this repair (#165). */
+  const copies = new Set<string>();
   for (const [id, , name] of BADGES) {
+    const old = OLD_NAMES[id];
+    if (old !== undefined && named.has(old)) {
+      if (named.has(name)) copies.add(name);
+      continue;
+    }
     const beside = badgeAt.get(S.badges[id] ?? NaN);
     if (beside && !named.has(name)) lost.push({ t: "badge", at: beside.at, day: beside.day, name });
   }
 
-  return lost.length ? [...S.log, ...lost].sort((a, b) => b.at - a.at) : S.log;
+  if (!lost.length && !copies.size) return S.log;
+  const kept = S.log.filter((e) => e.t !== "badge" || !copies.has(e.name));
+  return [...kept, ...lost].sort((a, b) => b.at - a.at);
 }

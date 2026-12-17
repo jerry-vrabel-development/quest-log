@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasEarlier, summarize, summaryRange } from "../../src/core/summary";
+import { hasEarlier, recordStart, summarize, summaryFor, summaryRange } from "../../src/core/summary";
 import type { LogEvent, LootItem, Mood } from "../../src/core/types";
 import { emptyState } from "../helpers/fixtures";
 
@@ -152,6 +152,64 @@ describe("summarize", () => {
   it("a period with only a mood or a note isn't empty", () => {
     expect(summarize(emptyState({ moods: [mood("2026-12-14", 2)] }), week, TZ).empty).toBe(false);
     expect(summarize(emptyState({ notes: [{ at: 0, day: "2026-12-14", text: "x" }] }), week, TZ).empty).toBe(false);
+  });
+});
+
+describe("a year, and all time", () => {
+  const today = "2026-12-17";
+
+  it("a year runs January to December, leap years included", () => {
+    expect(summaryRange("year", today)).toEqual({ start: "2026-01-01", end: "2026-12-31" });
+    expect(summaryRange("year", "2028-02-29", 1)).toEqual({ start: "2027-01-01", end: "2027-12-31" });
+  });
+
+  it("says since when, in a year the record began partway through", () => {
+    const S = emptyState({ log: [done("2027-01-05"), done("2026-10-19")] });
+    expect(summaryFor(S, { period: "year", today: "2027-01-09", back: 1 })).toMatchObject({
+      range: { start: "2026-01-01", end: "2026-12-31" },
+      since: "2026-10-19",
+      summary: { quests: 1 },
+    });
+    expect(summaryFor(S, { period: "year", today: "2027-01-09" }).since).toBeNull(); // the whole year so far is there
+  });
+
+  it("never says since for shorter periods, or for a year before the record", () => {
+    const S = emptyState({ log: [done("2026-12-16")] });
+    for (const period of ["day", "week", "month"] as const) expect(summaryFor(S, { period, today }).since).toBeNull();
+    expect(summaryFor(S, { period: "year", today, back: 1 })).toMatchObject({ since: null, summary: { empty: true } });
+  });
+
+  it("all time runs from the first thing in the record to today, and crosses years", () => {
+    const S = emptyState({ log: [done("2027-01-05"), done("2026-10-19")], moods: [mood("2026-10-18", 5)] });
+    const all = summaryFor(S, { period: "all", today: "2027-01-09" });
+    expect(all).toMatchObject({ range: { start: "2026-10-18", end: "2027-01-09" }, since: "2026-10-18" });
+    expect(all.summary.quests).toBe(2);
+  });
+
+  it("all-time XP is the XP you have, even where the log no longer shows how it was earned", () => {
+    const S = emptyState({ xp: 500, log: [done(today, "Walk", 10)] });
+    expect(summaryFor(S, { period: "all", today }).summary.xp).toBe(500);
+    expect(summaryFor(S, { period: "year", today }).summary.xp).toBe(10);
+  });
+
+  it("once the log is full, the record starts where the log does", () => {
+    const log = Array.from({ length: 3000 }, () => done("2026-11-05"));
+    const moods = [mood("2026-10-18", 5)];
+    expect(recordStart(emptyState({ log, moods }), today)).toBe("2026-11-05");
+    expect(recordStart(emptyState({ log: log.slice(1), moods }), today)).toBe("2026-10-18");
+  });
+
+  it("an empty record starts today", () => {
+    expect(recordStart(emptyState(), today)).toBe(today);
+    expect(summaryFor(emptyState(), { period: "all", today }).summary.empty).toBe(true);
+  });
+
+  it("counts comebacks from the log too, since the list of active days only goes back 120", () => {
+    const S = emptyState({
+      days: ["2026-12-16", "2026-12-17"],
+      log: [done("2026-12-16"), done("2026-03-10"), done("2026-03-01")],
+    });
+    expect(summaryFor(S, { period: "year", today }).summary.comebacks).toBe(2);
   });
 });
 

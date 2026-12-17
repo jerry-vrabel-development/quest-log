@@ -106,6 +106,38 @@ test("a focused day keeps its list while the page scrolls, until it leaves the s
   await expect(tip).toBeHidden();
 });
 
+test("a list that's been closed stays closed when the mouse moves away", async ({ page }) => {
+  await withMoods(page, [
+    [1, 9, 3],
+    [1, 20, 6],
+  ]);
+  const tip = page.locator(".chart-tip");
+  const day = columns(page).nth(12);
+  const settle = () =>
+    page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await columns(page).nth(11).focus();
+  await page.keyboard.press("Tab"); // the keyboard's focus is on the day, and the mouse is over it too
+  await day.hover();
+  await expect(tip).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1, 1);
+  await settle();
+  await expect(tip).toBeHidden();
+
+  // Scrolled off the screen: the mouse leaves the day because the page moved, not the mouse.
+  await day.hover();
+  await expect(tip).toBeVisible();
+  await page.evaluate(() => {
+    scrollTo(0, document.body.scrollHeight);
+  });
+  await settle();
+  await day.dispatchEvent("pointerout");
+  await settle();
+  expect(await day.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThan(0);
+  await expect(tip).toBeHidden();
+});
+
 test("a busy day's list stays on the screen", async ({ page }) => {
   await withMoods(
     page,
@@ -147,4 +179,28 @@ test("with one check-in a day, there's no key to explain", async ({ page }) => {
   ]);
   await expect(page.locator(".mood-wrap")).toBeVisible();
   await expect(page.locator(".mood-key")).toHaveCount(0);
+});
+
+test("the XP chart's tallest bar stays inside its card, in proportion to the rest", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const k of ["quest-log-splash", "quest-log-welcome"]) localStorage.setItem(k, "0");
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const log = [100, 50].map((xp, ago) => {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() - ago);
+      const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      return { t: "quest", at: d.getTime(), day, id: ago, name: "q", g: "Work", xp };
+    });
+    localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], log, moods: [] }));
+  });
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Journey" }).click();
+  const box = async (sel: string, n = 0) => (await page.locator(sel).nth(n).boundingBox()) ?? { y: 0, height: 0 };
+  const card = await box(".bars");
+  const half = await box(".bars .bar-mark", 12);
+  const full = await box(".bars .bar-mark", 13);
+  expect(full.y).toBeGreaterThanOrEqual(card.y);
+  expect(full.height).toBeGreaterThan(60);
+  expect(Math.abs(full.height - 2 * half.height)).toBeLessThan(1);
 });

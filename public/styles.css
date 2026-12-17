@@ -830,6 +830,9 @@ legend {
   gap: 8px;
   margin: 8px 0;
 }
+.summary-nav [hidden] {
+  display: none;
+}
 .summary-nav .icon-btn {
   flex: none;
 }
@@ -840,6 +843,7 @@ legend {
   cursor: default;
 }
 .summary-title {
+  flex: 1;
   margin: 0;
   font-weight: 700;
   text-align: center;
@@ -904,9 +908,12 @@ legend {
   color: var(--ink);
   font-weight: 700;
 }
-.bars .col {
-  height: 120px;
-  justify-content: flex-end;
+.bars .bar-lane {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 96px;
 }
 .bars .bar-mark {
   display: block;
@@ -916,10 +923,6 @@ legend {
   border-radius: 4px 4px 0 0;
   flex: none;
   transition: opacity 0.15s;
-}
-.bars .col::before {
-  content: "";
-  flex: 1;
 }
 .chart .col:hover .bar-mark,
 .chart .col:focus .bar-mark {
@@ -1448,6 +1451,79 @@ legend {
   .chest-overlay.opened .chest-rays {
     animation: none;
   }
+}
+
+/* ---------- year-end recap ---------- */
+.recap-card {
+  background: var(--card);
+  border: 2px solid var(--xp);
+  border-radius: 14px;
+  padding: 14px 16px 16px;
+  margin-bottom: 14px;
+}
+.recap-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+}
+.recap-card p {
+  margin: 0 0 12px;
+}
+/* A long screen scrolls from its top instead of being cut off there. */
+.recap.chest-overlay {
+  align-items: safe center;
+  overflow-y: auto;
+}
+.recap .chest-card {
+  position: relative;
+}
+.recap .chest-stage[hidden] {
+  display: none;
+}
+.recap .chest-kicker {
+  color: var(--glow-text);
+  margin-top: 8px;
+}
+.recap-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+}
+/* Past the chest, a steady height keeps Next in the same place from screen to screen. */
+.recap .chest-stage[hidden] ~ .recap-page {
+  min-height: 13rem;
+}
+.recap-page p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.recap-list {
+  margin: 0 0 10px;
+  padding-left: 1.2em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.recap-list li {
+  margin: 6px 0;
+}
+.recap-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+.recap-nav .btn[hidden] {
+  display: none;
+}
+.recap-nav .btn:last-child {
+  margin-left: auto;
+}
+.recap-step {
+  color: var(--muted);
 }
 
 /* ---------- frozen? dice ---------- */

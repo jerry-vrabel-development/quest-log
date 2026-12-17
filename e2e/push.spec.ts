@@ -16,6 +16,9 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem("quest-log-splash") === null) localStorage.setItem("quest-log-splash", "0");
     if (localStorage.getItem("quest-log-welcome") === null) localStorage.setItem("quest-log-welcome", "0");
+    // No quests: after 9 a.m. the app would add its own reminder for a starter quest to the ones counted here.
+    if (localStorage.getItem("quest-log-v2") === null)
+      localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], log: [], moods: [] }));
   });
 });
 
@@ -43,6 +46,11 @@ test("push: an empty push shows the waiting notifications from the outbox", asyn
       const c = await caches.open("quest-log-config");
       await c.put("/__config", new Response(JSON.stringify({ code: "test-sync-code" })));
     });
+
+    // A worker takes control of the page while it's still activating, and a push sent then is dropped.
+    await expect
+      .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
+      .toBe("activated");
 
     // The server's push carries no payload; the worker has to fetch what to show.
     await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId: await registrationId, data: "" });

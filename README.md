@@ -133,7 +133,7 @@ The target is **WCAG 2.2 AA**, and CI enforces it: `e2e/a11y.spec.ts` runs an [a
 
 - **Keyboard:** everything works without a mouse. Quests open in the editor with Enter; the views follow the WAI-ARIA tabs pattern (arrow keys, Home and End, roving tabindex); dialogs are native `<dialog>` elements, so focus is trapped while they're open, Escape closes them, and focus returns where it was. While the opening screen is up, the page behind it is `inert`, and focused items always scroll into view below the sticky progress panel, never underneath it.
 - **Screen readers:** every control has a name ("Complete Drink a glass of water", "6 out of 10, Okay"), the current mood is exposed with `aria-pressed`, rewards are announced through a live region, and the page uses landmarks and an ordered heading outline.
-- **Color and contrast:** all text meets 4.5:1 in both themes (gold has a separate, darker shade for text), and color is never the only signal; the Frozen? dice also mark each category with a shape.
+- **Color and contrast:** all text meets 4.5:1 in both themes (gold has a separate, darker shade for text), and color is never the only signal; the Frozen? dice also mark each category with a shape, and the mood chart shows whether a day rose or fell by the marker's shape.
 - **Motion and sound:** animations respect `prefers-reduced-motion`, and sound and vibration can be turned off in Settings.
 
 Still checked by hand: a VoiceOver pass on iPhone, 200% zoom, and text alternatives for the Journey charts (tracked in issues).
@@ -188,7 +188,7 @@ CI runs everything on every push and pull request, including a check that `worke
 
 ## How sync and push work
 
-- **No accounts.** The app generates a random 256-bit **sync code**, and the server stores only its SHA-256 hash. To link a second device, paste the code into it. Nobody can recover a lost code, so Settings asks you to copy or download it until you do.
+- **No accounts.** The app generates a random 256-bit **sync code**, and the server stores only its SHA-256 hash. To link a second device, paste the code into it. Nobody can recover a lost code, so Settings asks you to copy or download it until you do. A leaked code is replaced by deleting the account and turning sync on again: the device uploads its copy under a new code (steps in Settings).
 - **Sync** is last-write-wins with a `409` guard: if another device saved something newer, the client pulls before it pushes.
 - **Push** needs no payload encryption library. Every 5 minutes the cron finds due reminders in each user's own time zone, writes them to an outbox, and sends an **empty**, VAPID-signed push. The service worker wakes up, fetches the outbox and shows the notifications.
 

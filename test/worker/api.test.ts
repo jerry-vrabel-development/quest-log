@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { State } from "../../src/core/types";
-import { MAX_STATE_BYTES, handleApi, type ApiEnv } from "../../src/worker/api";
+import { MAX_STATE_BYTES } from "../../src/core/room";
+import { handleApi, type ApiEnv } from "../../src/worker/api";
 import type { PushSender } from "../../src/worker/push";
 import { sha256Hex } from "../../src/core/vault";
 import { createD1, type TestD1 } from "../helpers/d1";
@@ -124,8 +125,15 @@ describe("state sync", () => {
     ["malformed JSON", { raw: "{nope" }, 400],
     ["missing quests", { body: { state: {} } }, 400],
     ["oversized body", { raw: JSON.stringify({ state: { quests: [], pad: "x".repeat(MAX_STATE_BYTES) } }) }, 413],
+    ["a body oversized in bytes, though not in characters", { raw: "é".repeat(MAX_STATE_BYTES / 2 + 1) }, 413],
   ])("rejects %s", async (_, opts, status) => {
     expect((await call("PUT", "/api/state", opts)).status).toBe(status);
+  });
+
+  it("takes a record of years, and stays under D1's 2 MB for a row", async () => {
+    const state = { ...emptyState(), pad: "x".repeat(1_700_000) };
+    expect((await put(state)).status).toBe(200);
+    expect(MAX_STATE_BYTES).toBeLessThanOrEqual(1_900_000);
   });
 });
 

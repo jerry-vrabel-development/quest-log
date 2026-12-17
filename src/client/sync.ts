@@ -5,6 +5,7 @@
  */
 import { isPrivateBundle, mergeState, splitState, type SharedState } from "../core/privacy";
 import { RECOVERY_FILE, recoveryText } from "../core/recovery";
+import { ROOM_WARN_PERCENT, byteLength, percentUsed } from "../core/room";
 import type { State } from "../core/types";
 import { seal, sha256Hex, unseal, vaultKey } from "../core/vault";
 import { processRewards } from "./actions";
@@ -42,7 +43,7 @@ export let SYNC: SyncSettings = (() => {
   }
 })();
 
-type SyncStatus = "" | "synced" | "offline" | "error" | "waiting a minute";
+type SyncStatus = "" | "synced" | "offline" | "error" | "waiting a minute" | "too big to sync";
 
 /** Called after each successful sync with the server, and when sync is turned off. */
 const syncListeners: (() => void)[] = [];
@@ -53,6 +54,8 @@ const synced = () => {
   for (const fn of syncListeners) fn();
 };
 let syncStatus: SyncStatus = "";
+/** How full the account was at the last upload, in percent. */
+let roomUsed = 0;
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
 
 const onServer = () => location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -167,42 +170,60 @@ function settled(code: string): void {
   saveSync();
 }
 
-/** Uploads local state. A 409 means another device saved newer data, so pull instead. */
-export async function pushState(force = false): Promise<void> {
+/** The record no longer fits on the server: say so, once unless Settings already shows it. */
+function tooBig(): void {
+  const already = syncStatus === "too big to sync";
+  setSyncStatus("too big to sync");
+  if (!already && !$<HTMLDialogElement>("#settings").open)
+    toast("sync", "Sync is paused", "Your record is too big to sync. It's safe on this device. See Settings.");
+}
+
+/**
+ * Uploads local state. A 409 means another device saved newer data, so pull instead.
+ * Returns whether the server took it; if not, the status already says why.
+ */
+export async function pushState(force = false): Promise<boolean> {
   const code = SYNC.code;
-  if (!code) return;
+  if (!code) return false;
   // A device that hasn't synced yet (just linked) must take the server's copy first, never overwrite it.
   if (!S.updatedAt && !force) {
     await pullState();
-    return;
+    return false;
   }
   try {
-    const res = await apiFetch("/api/state", {
-      method: "PUT",
-      body: JSON.stringify({
-        state: await sealedState(code),
-        updatedAt: S.updatedAt || Date.now(),
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        force,
-        create: SYNC.fresh === true,
-      }),
+    const body = JSON.stringify({
+      state: await sealedState(code),
+      updatedAt: S.updatedAt || Date.now(),
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      force,
+      create: SYNC.fresh === true,
     });
+    const res = await apiFetch("/api/state", { method: "PUT", body });
     if (res.status === 409) {
       await pullState();
-      return;
+      return false;
     }
     if (res.status === 429) {
       retryAfterPause();
-      return;
+      return false;
+    }
+    if (res.status === 413) {
+      tooBig();
+      return false;
     }
     if (await isGone(res)) {
       await endSync(code);
-      return;
+      return false;
     }
-    if (res.ok) settled(code);
+    if (res.ok) {
+      settled(code);
+      roomUsed = percentUsed(byteLength(body));
+    }
     setSyncStatus(res.ok ? "synced" : "error");
+    return res.ok;
   } catch {
     setSyncStatus("offline");
+    return false;
   }
 }
 
@@ -214,8 +235,8 @@ export async function pullState(): Promise<void> {
     const res = await apiFetch("/api/state");
     if (await isGone(res)) {
       if (SYNC.fresh) {
-        await pushState(true); // sync was just turned on here: make the account
-        synced();
+        // sync was just turned on here: make the account
+        if (await pushState(true)) synced();
       } else await endSync(code);
       return;
     }
@@ -244,8 +265,8 @@ export async function pullState(): Promise<void> {
       applyTheme();
       render();
       processRewards();
-    } else if (theirs < ours) {
-      await pushState();
+    } else if (theirs < ours && !(await pushState())) {
+      return; // not uploaded, so not synced
     }
     setSyncStatus("synced");
     synced();
@@ -349,6 +370,13 @@ export function updateSyncUI(): void {
     : SYNC.ended ?
       "Off. That account was deleted from the server, so sync stopped here. Your quests are still on this device. Turn on sync to start a new account."
     : "Off. Turn on to sync devices and get push reminders when the app is closed.";
+  const room = $("#syncRoom");
+  const full = syncStatus === "too big to sync";
+  room.hidden = !on || !(full || roomUsed >= ROOM_WARN_PERCENT);
+  room.textContent =
+    full ?
+      "Everything is safe on this device, but your other devices and your assistant don't get new changes. To keep a copy, press Export next to Back up, below."
+    : `${String(roomUsed)}% of the room for sync is used. Everything still syncs.`;
   $("#syncOn").hidden = on;
   $("#syncLink").hidden = on;
   $("#syncCopy").hidden = !on;

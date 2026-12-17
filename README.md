@@ -67,7 +67,7 @@ flowchart LR
 
 **Share how I'm doing** (`src/core/report.ts`, `src/client/share.ts`). For when friends and family ask: Journey's 📤 button writes a short, honest update from the record for today, this week or this month, as a headline or a few lines. Mood is said in words, never as a number ("it's been a hard stretch", "mostly okay, with a couple of rough days"), along with what got done, energy, sleep and a highlight moment (its photo can go along). Anxiety, pain and notes stay out unless you turn them on. You see and can edit every word, then the phone's share sheet sends it, or Copy. The app itself never sends anything.
 
-**Summaries** (`src/core/summary.ts`, `src/client/summary.ts`). Journey sums up a day, a week (Monday to Sunday) or a month: quests, XP, areas, the most active day, comebacks, loot, badges, mood range and average, and your own notes, with arrows back through the record. Counts only go up: it says what happened and never compares one period with another, so a slow week never reads as a drop. It's worked out on the device, and nothing new is stored or sent.
+**Summaries** (`src/core/summary.ts`, `src/client/summary.ts`). Journey sums up a day, a week (Monday to Sunday), a month, a year or all time: quests, XP, areas, the most active day, comebacks, loot, badges, mood range and average, and your own notes, with arrows back through the record. Counts only go up: it says what happened and never compares one period with another, so a slow week never reads as a drop. It's worked out on the device, and nothing new is stored or sent.
 
 **Try the demo: [quest-log.forwardslash.workers.dev/?demo](https://quest-log.forwardslash.workers.dev/?demo)** (`src/client/demo.ts`). It starts the way a new person would: level 1, nothing logged, the starter quests. It's a sandbox: its own browser storage and media database, with sync, push and reminders off, so it never touches a real account or the server. Reset starts it over from level 1; Leave goes to the real app, untouched.
 
@@ -96,7 +96,7 @@ src/
     privacy.ts              what sync shares with the server and what stays sealed
     stats.ts                derived stats and badges
     restore.ts              puts back log entries an old sync bug dropped
-    summary.ts              what happened in a day, week or month, without comparing
+    summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
     reminders.ts            when a reminder fires (used by app and cron)
     state.ts                fresh state, migrations, normalization
@@ -175,18 +175,18 @@ CI runs everything on every push and pull request, including a check that `worke
 - **Sign-in:** `/authorize` is a consent page where the user enters their Quest Log **sync code**. The code is hashed and matched against D1, and the grant stores only that hash.
 - **Tokens:** PKCE (S256), 1-hour access tokens, and rotating refresh tokens with a 60-day idle lifetime. Tokens are stored hashed in KV.
 
-| Tool             | What it does                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `list_quests`    | Now / upcoming / all / done views, with ids                                                             |
-| `add_quests`     | Add up to 25 quests at once (validated all-or-nothing); `done: true` records something already finished |
-| `complete_quest` | Completes by id; repeating quests roll forward                                                          |
-| `update_quest`   | Rename, reschedule, change the tiny step, etc.                                                          |
-| `delete_quest`   | Delete by id (marked destructive)                                                                       |
-| `log_mood`       | 1–10 check-in with an optional note and extras; replies with the check-in's id                          |
-| `list_moods`     | Recent check-ins with ids, newest first                                                                 |
-| `edit_mood`      | Fix a check-in's value or note by id                                                                    |
-| `delete_mood`    | Delete a check-in by id; the day's XP moves to the next check-in (marked destructive)                   |
-| `get_summary`    | A calendar day, week or month with wins by name, or level, streak, quests and mood per day over N days  |
+| Tool             | What it does                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `list_quests`    | Now / upcoming / all / done views, with ids                                                                            |
+| `add_quests`     | Add up to 25 quests at once (validated all-or-nothing); `done: true` records something already finished                |
+| `complete_quest` | Completes by id; repeating quests roll forward                                                                         |
+| `update_quest`   | Rename, reschedule, change the tiny step, etc.                                                                         |
+| `delete_quest`   | Delete by id (marked destructive)                                                                                      |
+| `log_mood`       | 1–10 check-in with an optional note and extras; replies with the check-in's id                                         |
+| `list_moods`     | Recent check-ins with ids, newest first                                                                                |
+| `edit_mood`      | Fix a check-in's value or note by id                                                                                   |
+| `delete_mood`    | Delete a check-in by id; the day's XP moves to the next check-in (marked destructive)                                  |
+| `get_summary`    | A calendar day, week, month, year or all time with wins by name, or level, streak, quests and mood per day over N days |
 
 **Connect it to Claude:** Customize → Connectors → **Add custom connector** → URL `https://<your-worker-host>/mcp` → Connect, then enter your sync code (in the app: Settings → Copy sync code).
 

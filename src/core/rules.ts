@@ -18,7 +18,7 @@ export const MOOD_LOW = 4;
 /** Guaranteed drop after this many dry completions. */
 export const PITY_AFTER = 3;
 const KEEP_DAYS = 120;
-const KEEP_LOG = 3000;
+export const KEEP_LOG = 3000;
 export const KEEP_INV = 300;
 
 /** 1-10 scale. The ends are bookends: you can always go lower, and 10 is mostly theoretical. */

@@ -51,7 +51,9 @@ function xpChart(box: HTMLElement, st: Stats, days: string[], t: string): void {
     const { col, label } = chartCol(`${fmtDay(d)}: ${v} XP, ${st.countByDay[d] || 0} quests`, d, t);
     const bar = el("i", "bar-mark");
     bar.style.height = v ? Math.max(4, (v / max) * 100) + "%" : "0";
-    col.append(bar, label);
+    const lane = el("div", "bar-lane"); // the bar's full height, with the label below it
+    lane.append(bar);
+    col.append(lane, label);
     bars.append(col);
   }
   box.append(bars);

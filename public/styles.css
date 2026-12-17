@@ -830,6 +830,9 @@ legend {
   gap: 8px;
   margin: 8px 0;
 }
+.summary-nav [hidden] {
+  display: none;
+}
 .summary-nav .icon-btn {
   flex: none;
 }
@@ -840,6 +843,7 @@ legend {
   cursor: default;
 }
 .summary-title {
+  flex: 1;
   margin: 0;
   font-weight: 700;
   text-align: center;
@@ -904,9 +908,12 @@ legend {
   color: var(--ink);
   font-weight: 700;
 }
-.bars .col {
-  height: 120px;
-  justify-content: flex-end;
+.bars .bar-lane {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 96px;
 }
 .bars .bar-mark {
   display: block;
@@ -916,10 +923,6 @@ legend {
   border-radius: 4px 4px 0 0;
   flex: none;
   transition: opacity 0.15s;
-}
-.bars .col::before {
-  content: "";
-  flex: 1;
 }
 .chart .col:hover .bar-mark,
 .chart .col:focus .bar-mark {

@@ -63,6 +63,52 @@ test("Journey sums up this week, and switches to a day or a month", async ({ pag
   await expect(box).toContainText("4 quests · 75 XP");
 });
 
+test("Journey sums up the year and all time, from when the record began", async ({ page }) => {
+  await openJourney(page);
+  const box = summary(page);
+  await box.getByRole("radio", { name: "Year" }).check();
+  await expect(box.getByRole("status")).toHaveText("This year · 2026, since Nov 20");
+  await expect(box).toContainText("5 quests · 100 XP");
+  await expect(box.getByRole("button", { name: "Earlier" })).toHaveAttribute("aria-disabled", "true");
+
+  // All time is one period, so there's nowhere for the arrows to go.
+  await box.getByRole("radio", { name: "All time" }).check();
+  await expect(box.getByRole("status")).toHaveText("All time · since Nov 20, 2026");
+  await expect(box).toContainText("5 quests");
+  await expect(box.getByRole("button", { name: "Earlier" })).toBeHidden();
+  await expect(box.getByRole("button", { name: "Later" })).toBeHidden();
+  await box.getByRole("radio", { name: "Week" }).check();
+  await expect(box.getByRole("button", { name: "Earlier" })).toBeVisible();
+});
+
+test("a long period keeps its lists short: top areas, and the latest notes", async ({ page }) => {
+  await page.addInitScript(() => {
+    const at = (n: number) => new Date(2026, 10, 1 + n, 12).getTime();
+    const day = (n: number) => `2026-11-${String(1 + n).padStart(2, "0")}`;
+    const log = Array.from({ length: 9 }, (_, i) => ({
+      t: "quest",
+      at: at(i),
+      day: day(i),
+      id: i,
+      name: `q${String(i)}`,
+      g: `Area${String(i)}`,
+      xp: 5,
+    }));
+    const notes = Array.from({ length: 12 }, (_, i) => ({ at: at(i), day: day(i), text: `Note number ${String(i)}.` }));
+    for (const k of ["quest-log-splash", "quest-log-welcome"]) localStorage.setItem(k, "0");
+    localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], moods: [], log, notes }));
+  });
+  await page.clock.setFixedTime(NOW);
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Journey" }).click();
+  const box = summary(page);
+  await box.getByRole("radio", { name: "Year" }).check();
+  await expect(box).toContainText("Area5 1, and 3 more areas");
+  await expect(box).toContainText("Note number 11.");
+  await expect(box).not.toContainText("Note number 1.");
+  await expect(box).toContainText("and 2 earlier notes");
+});
+
 test("arrows step back to earlier periods, stop at the first one, and work from the keyboard", async ({ page }) => {
   await openJourney(page);
   const box = summary(page);

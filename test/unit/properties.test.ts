@@ -197,6 +197,27 @@ describe("sync split and merge, for any state", () => {
     );
   });
 
+  it("no quest or badge is ever dropped, even when several share a time", () => {
+    const event = fc.record({
+      t: fc.constantFrom("quest" as const, "badge" as const),
+      at: fc.integer({ min: 1, max: 4 }),
+    });
+    fc.assert(
+      fc.property(privateState, fc.array(event, { maxLength: 12 }), (S, events) => {
+        const { shared, secret: sealed } = splitState(S);
+        shared.log = events.map(({ t, at }, id) =>
+          t === "quest" ?
+            { t, at, day: "2026-12-16", id, name: `q${String(id)}`, g: "Work", xp: 10 }
+          : { t, at, day: "2026-12-16", name: `b${String(id)}` },
+        );
+        const back = mergeState(shared, sealed).log.filter((e) => e.t !== "mood");
+        expect(back).toHaveLength(events.length);
+        expect(new Set(back)).toEqual(new Set(shared.log));
+      }),
+      RUNS,
+    );
+  });
+
   it("merging is stable: doing it twice changes nothing", () => {
     fc.assert(
       fc.property(privateState, (S) => {

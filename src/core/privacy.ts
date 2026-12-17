@@ -78,7 +78,10 @@ export function mergeState(shared: SharedState, secret: PrivateBundle | null): S
   delete S.vault;
   if (!secret) return S;
   const moods = union(secret.moods, S.moods, (m) => String(m.at)).sort((a, b) => a.at - b.at);
-  const log = union(S.log, secret.moodEvents, (e) => `${e.t}:${String(e.at)}`).sort((a, b) => b.at - a.at);
+  // Only check-ins can be in both halves, so only they are matched up. Everything else is kept as it is:
+  // quests and badges logged together share a time, and matching on it would drop all but one.
+  const moodEvents = union(S.log.filter(isMood), secret.moodEvents, (e) => String(e.at));
+  const log = [...S.log.filter((e) => !isMood(e)), ...moodEvents].sort((a, b) => b.at - a.at);
   return {
     ...S,
     moods,

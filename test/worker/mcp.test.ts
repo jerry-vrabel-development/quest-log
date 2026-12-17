@@ -266,6 +266,116 @@ describe("tools", () => {
   });
 });
 
+describe("get_summary for a calendar period", () => {
+  const done = (day: string, name: string, g: string, xp: number, id = 99) => ({
+    t: "quest" as const,
+    at: Date.parse(`${day}T15:00:00Z`),
+    day,
+    id,
+    name,
+    g,
+    xp,
+  });
+
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM users").run();
+    userId = await seedUser(
+      env.DB,
+      emptyState({
+        quests: [quest(1, { name: "Walk Bash", repeat: "daily", due: "2026-10-22" })],
+        log: [
+          done("2026-10-22", "Walk Bash", "Pet", 10, 1),
+          { t: "badge", at: 0, day: "2026-10-21", name: "Kindling" },
+          done("2026-10-20", "Ship the release", "Programming", 30, 50),
+          done("2026-10-20", "Walk Bash", "Pet", 10, 1),
+          done("2026-10-19", "Tidy desk", "Home", 5, 51), // Monday: the first day of this week
+          done("2026-10-18", "Sunday's one", "Home", 15, 52), // the week before
+          done("2026-09-30", "September's one", "Art", 25, 53),
+        ],
+        days: ["2026-09-30", "2026-10-18", "2026-10-19", "2026-10-20", "2026-10-22"],
+        inv: [{ rar: "common", n: "Pebble", d: "", at: Date.parse("2026-10-20T15:00:00Z") }],
+      }),
+    );
+  });
+
+  it("this week runs from Monday, and names the wins apart from the routines", async () => {
+    const { text, isError } = await tool("get_summary", { period: "week" });
+    expect(isError).toBe(false);
+    expect(text).toContain("Today is 2026-10-22. Week of 2026-10-19 to 2026-10-25 (so far):");
+    expect(text).toContain("4 quests completed, 55 XP earned · by area: Pet 2, Home 1, Programming 1");
+    expect(text).toContain("Most active day: 2026-10-20 (2 quests)");
+    expect(text).toContain("Wins, biggest first: Ship the release, Tidy desk");
+    expect(text).toContain("Routines kept up: Walk Bash (2 times)");
+    expect(text).toContain("Badges earned: Kindling");
+    expect(text).toContain("Loot found: 1");
+    expect(text).toContain("Comebacks: 1");
+    expect(text).not.toContain("Sunday's one");
+  });
+
+  it("back steps to earlier periods, across the month end", async () => {
+    expect((await tool("get_summary", { period: "week", back: 1 })).text).toContain(
+      "Week of 2026-10-12 to 2026-10-18:",
+    );
+    const { text } = await tool("get_summary", { period: "month", back: 1 });
+    expect(text).toContain("Month of 2026-09-01 to 2026-09-30:");
+    expect(text).toContain("1 quest completed, 25 XP earned · by area: Art 1");
+    expect((await tool("get_summary", { period: "day", back: 2 })).text).toContain("Day 2026-10-20:");
+  });
+
+  it("takes back as text too, which an app holding the tool's old description sends", async () => {
+    const asNumber = await tool("get_summary", { period: "month", back: 1 });
+    expect(await tool("get_summary", { period: "month", back: "1" })).toEqual(asNumber);
+    expect(asNumber.isError).toBe(false);
+  });
+
+  it("uses the user's time zone for today", async () => {
+    vi.setSystemTime(Date.parse("2026-11-01T04:30:00Z")); // still 11:30 p.m. on Oct 31 in Chicago
+    expect((await tool("get_summary", { period: "month" })).text).toContain("Month of 2026-10-01 to 2026-10-31");
+  });
+
+  it("an empty period says so, without a row of zeros", async () => {
+    const { text } = await tool("get_summary", { period: "month", back: 3 });
+    expect(text).toContain("Nothing in the record for this time.");
+    expect(text).not.toMatch(/\b0 (quests|XP)/);
+  });
+
+  it("gives the mood range from the check-ins it can read", async () => {
+    await tool("log_mood", { value: 4 });
+    await tool("log_mood", { value: 7, note: "better after lunch" });
+    const { text } = await tool("get_summary", { period: "day" });
+    expect(text).toContain("Mood: 4 to 7 out of 10, average 5.5, from 2 check-ins");
+    expect(text).toContain('2026-10-22: 7/10 ("better after lunch")');
+  });
+
+  it("with check-ins sealed, says they're missing rather than that there were none", async () => {
+    const S = await state();
+    await env.DB.prepare("DELETE FROM users").run();
+    userId = await seedUser(env.DB, { ...S, vault: "c2VhbGVk" } as State);
+    for (const back of [0, 3])
+      expect((await tool("get_summary", { period: "month", back })).text).toContain("end-to-end encrypted");
+  });
+
+  it.each([
+    [{ period: "year" }, "period must be one of: day, week, month"],
+    [{ period: "week", back: -1 }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: 1.5 }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: "soon" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: "" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: "121" }, "back must be a whole number from 0 to 120"],
+    [{ period: "week", back: null }, "back must be a whole number from 0 to 120"],
+    [{ back: 1 }, "back needs a period"],
+    [{ period: "week", days: 7 }, "Use either period or days, not both"],
+  ])("explains bad input %j", async (args, message) => {
+    const { text, isError } = await tool("get_summary", args);
+    expect(isError).toBe(true);
+    expect(text).toContain(message);
+  });
+
+  it("without a period it still covers the last N days", async () => {
+    expect((await tool("get_summary")).text).toContain("Last 7 days:");
+  });
+});
+
 describe("with check-ins sealed on the device", () => {
   beforeEach(async () => {
     await env.DB.prepare("DELETE FROM users").run();

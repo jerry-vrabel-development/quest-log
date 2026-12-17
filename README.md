@@ -185,7 +185,7 @@ CI runs everything on every push and pull request, including a check that `worke
 | `list_moods`     | Recent check-ins with ids, newest first                                                                 |
 | `edit_mood`      | Fix a check-in's value or note by id                                                                    |
 | `delete_mood`    | Delete a check-in by id; the day's XP moves to the next check-in (marked destructive)                   |
-| `get_summary`    | Level, streak, quests and mood per day over N days                                                      |
+| `get_summary`    | A calendar day, week or month with wins by name, or level, streak, quests and mood per day over N days  |
 
 **Connect it to Claude:** Customize → Connectors → **Add custom connector** → URL `https://<your-worker-host>/mcp` → Connect, then enter your sync code (in the app: Settings → Copy sync code).
 

@@ -72,4 +72,26 @@ describe("restoring log entries the old sync dropped", () => {
     });
     expect(names(upgradeState(S).log).sort()).toEqual([a[2], b[2]].sort());
   });
+
+  describe("the badge renamed from Bash's Best Friend to Best Friend", () => {
+    const badge = (name: string, at = AT): LogEvent => ({ t: "badge", at, day, name });
+    const earned = { "bash-bff": AT };
+
+    it("isn't lost: it's in the log under its old name", () => {
+      const S = emptyState({ badges: earned, log: [badge("Bash's Best Friend")] });
+      expect(names(upgradeState(S).log)).toEqual(["Bash's Best Friend"]);
+    });
+
+    it("loses the copy that an earlier repair added, and keeps the original", () => {
+      const log = [badge("Thaw", 2000), badge("Bash's Best Friend"), badge("Best Friend")];
+      const S = upgradeState(emptyState({ badges: { ...earned, thaw: 2000 }, log }));
+      expect(names(S.log)).toEqual(["Thaw", "Bash's Best Friend"]);
+      expect(names(upgradeState(S).log)).toEqual(["Thaw", "Bash's Best Friend"]);
+    });
+
+    it("is left alone when it was earned under its new name", () => {
+      const S = emptyState({ badges: earned, log: [badge("Best Friend")] });
+      expect(names(upgradeState(S).log)).toEqual(["Best Friend"]);
+    });
+  });
 });

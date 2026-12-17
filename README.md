@@ -188,7 +188,7 @@ CI runs everything on every push and pull request, including a check that `worke
 
 ## How sync and push work
 
-- **No accounts.** The app generates a random 256-bit **sync code**, and the server stores only its SHA-256 hash. To link a second device, paste the code into it. Nobody can recover a lost code, so Settings asks you to copy or download it until you do.
+- **No accounts.** The app generates a random 256-bit **sync code**, and the server stores only its SHA-256 hash. To link a second device, paste the code into it. Nobody can recover a lost code, so Settings asks you to copy or download it until you do. A leaked code is replaced by deleting the account and turning sync on again: the device uploads its copy under a new code (steps in Settings).
 - **Sync** is last-write-wins with a `409` guard: if another device saved something newer, the client pulls before it pushes.
 - **Push** needs no payload encryption library. Every 5 minutes the cron finds due reminders in each user's own time zone, writes them to an outbox, and sends an **empty**, VAPID-signed push. The service worker wakes up, fetches the outbox and shows the notifications.
 

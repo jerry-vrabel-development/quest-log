@@ -383,3 +383,42 @@ test("turning sync off warns you if the code was never saved, since it's forgott
   expect(asked[1]).not.toContain("You haven't saved");
   expect(await syncCode(phone)).not.toBe(""); // both were cancelled, so sync is still on
 });
+
+test("if a code leaks: following the steps in Settings gives a new code and keeps everything", async ({ browser }) => {
+  const cloud = newCloud();
+  const phone = await device(browser, cloud);
+  await phone.getByRole("button", { name: "Settings" }).click();
+  const steps = phone.locator("#syncLeak");
+  await expect(steps).toBeHidden(); // no code yet, so nothing to leak
+  await phone.keyboard.press("Escape");
+  await turnOnSync(phone);
+  await logMood(phone, "3 out of 10, Rough", { note: "a private note" });
+  await phone.getByRole("button", { name: "Collect" }).click();
+  await addPhoto(phone, "Bash at the lake");
+  await expect.poll(() => cloud.files.size).toBe(1);
+  await uploaded(phone, cloud);
+  const leaked = await syncCode(phone);
+
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await steps.getByText("Does someone else have your code?").click();
+  await phone.locator("#syncDelete").click();
+  await phone.locator("#syncDelete").click();
+  await expect.poll(() => cloud.state).toBeNull();
+  await expect(steps.getByText("Turn on sync")).toBeVisible(); // the next step is still on screen
+  await phone.getByRole("button", { name: "Turn on sync" }).click();
+  await expect(phone.locator("#syncSave")).toBeVisible(); // a new code, so it needs saving
+  await expect.poll(() => cloud.files.size).toBe(1);
+  await uploaded(phone, cloud);
+  const fresh = await syncCode(phone);
+  expect(fresh).not.toBe(leaked);
+
+  // Another device gets everything with the new code.
+  const laptop = await device(browser, cloud, fresh);
+  await laptop.getByRole("button", { name: "Settings" }).click();
+  await laptop.getByRole("button", { name: "Link with a code" }).click();
+  await expect(laptop.locator("#backupStatus")).toContainText("1 file");
+  await laptop.keyboard.press("Escape");
+  await laptop.getByRole("tab", { name: "Journey" }).click();
+  await expect(laptop.locator(".moments")).toContainText("Bash at the lake");
+  await expect(laptop.locator(".log")).toContainText("a private note");
+});

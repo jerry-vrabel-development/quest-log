@@ -354,6 +354,9 @@ export function updateSyncUI(): void {
   $("#syncCopy").hidden = !on;
   $("#syncDownload").hidden = !on;
   $("#syncSave").hidden = !on || SYNC.saved === true;
+  // One of its steps turns sync off, so it stays while it's open.
+  const leak = $<HTMLDetailsElement>("#syncLeak");
+  leak.hidden = !on && !leak.open;
   $("#syncTest").hidden = !(on && SYNC.push);
   $("#syncOff").hidden = !on;
   $("#syncDelete").hidden = !on;

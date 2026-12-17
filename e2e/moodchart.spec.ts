@@ -106,6 +106,38 @@ test("a focused day keeps its list while the page scrolls, until it leaves the s
   await expect(tip).toBeHidden();
 });
 
+test("a list that's been closed stays closed when the mouse moves away", async ({ page }) => {
+  await withMoods(page, [
+    [1, 9, 3],
+    [1, 20, 6],
+  ]);
+  const tip = page.locator(".chart-tip");
+  const day = columns(page).nth(12);
+  const settle = () =>
+    page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await columns(page).nth(11).focus();
+  await page.keyboard.press("Tab"); // the keyboard's focus is on the day, and the mouse is over it too
+  await day.hover();
+  await expect(tip).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1, 1);
+  await settle();
+  await expect(tip).toBeHidden();
+
+  // Scrolled off the screen: the mouse leaves the day because the page moved, not the mouse.
+  await day.hover();
+  await expect(tip).toBeVisible();
+  await page.evaluate(() => {
+    scrollTo(0, document.body.scrollHeight);
+  });
+  await settle();
+  await day.dispatchEvent("pointerout");
+  await settle();
+  expect(await day.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThan(0);
+  await expect(tip).toBeHidden();
+});
+
 test("a busy day's list stays on the screen", async ({ page }) => {
   await withMoods(
     page,

@@ -13,6 +13,11 @@ export interface News {
 /** Newest first. Only the newest is ever shown. */
 export const NEWS: readonly News[] = [
   {
+    id: "2026-12-recap",
+    title: "New: your year, and a recap from December 26.",
+    body: "Journey now sums up the year and all time. From December 26 to January 31 it also has a recap you can open, if you'd like one.",
+  },
+  {
     id: "2026-12-summaries",
     title: "New: look back at a day, a week or a month.",
     body: "Journey now sums up what you did, with arrows to go further back. The mood chart shows the ups and downs within each day too.",

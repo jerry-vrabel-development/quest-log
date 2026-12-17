@@ -17,7 +17,7 @@ import { toastQueue, type ToastItem } from "./toast";
 
 /** Pause between the marker click and the payoff, so they read as two beats. */
 const REWARD_DELAY_MS = 150;
-const CHEST_OPEN_MS = 650;
+export const CHEST_OPEN_MS = 650;
 /** Lets the reward sound land before a moment takes the screen. */
 const MEMORY_POP_DELAY_MS = 700;
 
@@ -134,7 +134,7 @@ function openChest(reasons: string[], item: LootItem | null, memory: Memory | nu
 }
 
 /** A treasure chest drawn in CSS: lid, body, lock. */
-function chestArt(): HTMLElement {
+export function chestArt(): HTMLElement {
   const chest = el("div", "chest");
   chest.setAttribute("aria-hidden", "true");
   chest.append(el("div", "chest-lid"), el("div", "chest-body"), el("div", "chest-lock"));

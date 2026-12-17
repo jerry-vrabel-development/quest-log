@@ -69,6 +69,8 @@ flowchart LR
 
 **Summaries** (`src/core/summary.ts`, `src/client/summary.ts`). Journey sums up a day, a week (Monday to Sunday), a month, a year or all time: quests, XP, areas, the most active day, comebacks, loot, badges, mood range and average, and your own notes, with arrows back through the record. Counts only go up: it says what happened and never compares one period with another, so a slow week never reads as a drop. It's worked out on the device, and nothing new is stored or sent.
 
+**The year-end recap** (`src/core/recap.ts`, `src/client/recap.ts`). From December 26 to January 31, Journey has a card that opens the year in a loot chest: quests and XP, top areas, the biggest day, wins, badges and loot, comebacks, and a photo or note of your own. It never opens by itself, and it leaves mood out. Open the app with `?recap` to try it early.
+
 **Try the demo: [quest-log.forwardslash.workers.dev/?demo](https://quest-log.forwardslash.workers.dev/?demo)** (`src/client/demo.ts`). It starts the way a new person would: level 1, nothing logged, the starter quests. It's a sandbox: its own browser storage and media database, with sync, push and reminders off, so it never touches a real account or the server. Reset starts it over from level 1; Leave goes to the real app, untouched.
 
 **Frozen? Roll the dice** (`src/core/dice.ts`, `src/client/dice.ts`). When you can't start anything, the Frozen button tosses a 3D die (pure CSS) that clacks as it bounces and lands on one tiny step from a quest that's due, or on a built-in step like "Drink a glass of water" when none are. You can roll again, or tap "Do it" to start a two-minute timer. Finishing pays 5 XP, and the Journey log records which tiny step broke the freeze. That's shaping: the smallest possible step gets rewarded.
@@ -95,6 +97,7 @@ src/
     recovery.ts             the text file that keeps your sync code safe
     privacy.ts              what sync shares with the server and what stays sealed
     stats.ts                derived stats and badges
+    recap.ts                the year-end recap: what it says, and when it's offered
     restore.ts              puts back log entries an old sync bug dropped
     summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation

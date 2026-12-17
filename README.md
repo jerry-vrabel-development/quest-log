@@ -95,6 +95,7 @@ src/
     recovery.ts             the text file that keeps your sync code safe
     privacy.ts              what sync shares with the server and what stays sealed
     stats.ts                derived stats and badges
+    restore.ts              puts back log entries an old sync bug dropped
     summary.ts              what happened in a day, week or month, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
     reminders.ts            when a reminder fires (used by app and cron)

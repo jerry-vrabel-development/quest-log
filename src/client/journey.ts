@@ -2,8 +2,8 @@
 import { describeExtras } from "../core/checkin";
 import { addDays } from "../core/dates";
 import { moodLabel } from "../core/rules";
-import { BADGES, computeStats, moodByDay, type Stats } from "../core/stats";
-import type { LogEvent } from "../core/types";
+import { BADGES, computeStats, moodDays, type MoodDay, type MoodDirection, type Stats } from "../core/stats";
+import type { LogEvent, Mood } from "../core/types";
 import { addNote, deleteNote, NOTE_MAX } from "../core/memories";
 import { el, fmtClock, fmtDay, fmtWeekdayNarrow } from "./dom";
 import { hasLocalMedia, showPhoto } from "./media";
@@ -15,12 +15,12 @@ import { S, save, when } from "./store";
 
 const CHART_DAYS = 14;
 
-/** A focusable chart column with a tooltip. */
-function chartCol(tip: string, d: string, t: string) {
+/** A focusable chart column with a tooltip. `spoken` is for screen readers, when it should differ. */
+function chartCol(tip: string, d: string, t: string, spoken = tip) {
   const col = el("div", "col");
   col.tabIndex = 0;
-  col.title = tip;
-  col.setAttribute("aria-label", tip);
+  col.setAttribute("role", "img");
+  col.setAttribute("aria-label", spoken);
   col.dataset.tip = tip;
   return { col, label: el("span", "x" + (d === t ? " now" : ""), fmtWeekdayNarrow(d)) };
 }
@@ -56,8 +56,91 @@ function xpChart(box: HTMLElement, st: Stats, days: string[], t: string): void {
   box.append(bars);
 }
 
+/** The latest check-in's shape says which way the day went, so color is only a backup (#16). */
+const MARKS: Record<MoodDirection, string> = {
+  rose: "M8 2 14.5 13.5H1.5Z",
+  fell: "M8 14 1.5 2.5H14.5Z",
+  level: "M2 4H14V12H2Z",
+  single: "M8 2.5A5.5 5.5 0 1 1 8 13.5 5.5 5.5 0 1 1 8 2.5Z",
+};
+
+function moodMark(direction: MoodDirection): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", `mark ${direction}`);
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", MARKS[direction]);
+  svg.append(path);
+  return svg;
+}
+
+/** How many check-ins the tooltip lists; a busier day says how many came earlier. */
+const TIP_CHECKS = 6;
+const TIP_NOTE = 60;
+
+const short = (s: string) => (s.length > TIP_NOTE ? s.slice(0, TIP_NOTE - 1).trimEnd() + "…" : s);
+const checkLine = (m: Mood, note = m.note) =>
+  `${fmtClock(m.at)}: ${m.v}/10 · ${moodLabel(m.v)}${note ? " · " + note : ""}`;
+
+/** A day in words, e.g. "Tue, Dec 15: rose from 3 to 6". */
+function dayHeading(d: string, { direction, first, last }: MoodDay): string {
+  if (direction === "single") return fmtDay(d);
+  const moved = direction === "level" ? `started and ended at ${last.v}` : `${direction} from ${first.v} to ${last.v}`;
+  return `${fmtDay(d)}: ${moved}`;
+}
+
+/** The tooltip is kept short enough to fit a phone; a screen reader gets every check-in in full. */
+function moodText(d: string, day: MoodDay | undefined): { tip: string; spoken: string } {
+  if (!day) return { tip: `${fmtDay(d)}: no check-in`, spoken: `${fmtDay(d)}: no check-in` };
+  const heading = dayHeading(d, day);
+  const earlier = day.checks.length - TIP_CHECKS;
+  const recent = day.checks.slice(-TIP_CHECKS).map((m) => checkLine(m, m.note && short(m.note)));
+  return {
+    tip: [heading, ...(earlier > 0 ? [`${earlier} earlier`] : []), ...recent].join("\n"),
+    spoken: [heading, ...day.checks.map((m) => checkLine(m))].join(". "),
+  };
+}
+
+function moodKey(): HTMLElement {
+  const key = el("ul", "mood-key");
+  const item = (sample: Element, text: string) => {
+    const li = el("li");
+    li.append(sample, el("span", "", text));
+    key.append(li);
+  };
+  item(moodMark("rose"), "Rose");
+  item(moodMark("fell"), "Fell");
+  item(moodMark("level"), "Ended where it started");
+  item(el("i", "dot"), "Earlier that day");
+  return key;
+}
+
+const lanePos = (v: number) => ((v - 1) / 9) * 100;
+
+function moodLane(day: MoodDay | undefined): HTMLElement {
+  const lane = el("div", "lane");
+  if (!day) return lane;
+  if (day.high > day.low) {
+    const range = el("i", "range");
+    range.style.bottom = `${lanePos(day.low)}%`;
+    range.style.height = `${lanePos(day.high) - lanePos(day.low)}%`;
+    lane.append(range);
+  }
+  for (const m of day.checks.slice(0, -1)) {
+    const dot = el("i", "dot");
+    dot.style.bottom = `${lanePos(m.v)}%`;
+    lane.append(dot);
+  }
+  const mark = moodMark(day.direction);
+  mark.style.bottom = `${lanePos(day.last.v)}%`;
+  lane.append(mark);
+  return lane;
+}
+
 function moodChart(box: HTMLElement, st: Stats, days: string[], t: string): void {
-  const moods = moodByDay(S.moods);
+  const moods = moodDays(S.moods);
   box.append(el("h2", "", `Mood · last ${CHART_DAYS} days`));
   if (!Object.keys(moods).length) {
     box.append(el("div", "empty", "No check-ins yet. Tap 📝 Log at the top whenever you like."));
@@ -65,15 +148,9 @@ function moodChart(box: HTMLElement, st: Stats, days: string[], t: string): void
   }
   const chart = el("div", "chart moods");
   for (const d of days) {
-    const m = moods[d];
-    const tip =
-      m ? `${fmtDay(d)}: ${m.v}/10 · ${moodLabel(m.v)}${m.note ? " · " + m.note : ""}` : `${fmtDay(d)}: no check-in`;
-    const { col, label } = chartCol(tip, d, t);
-    const dot = el("i", "dot" + (m ? "" : " none"));
-    if (m) dot.style.bottom = ((m.v - 1) / 9) * 100 + "%";
-    const lane = el("div", "lane");
-    lane.append(dot);
-    col.append(lane, label);
+    const { tip, spoken } = moodText(d, moods[d]);
+    const { col, label } = chartCol(tip, d, t, spoken);
+    col.append(moodLane(moods[d]), label);
     chart.append(col);
   }
   const axis = el("div", "mood-axis");
@@ -81,11 +158,12 @@ function moodChart(box: HTMLElement, st: Stats, days: string[], t: string): void
   const wrap = el("div", "mood-wrap");
   wrap.append(axis, chart);
   box.append(wrap);
+  if (days.some((d) => (moods[d]?.checks.length ?? 0) > 1)) box.append(moodKey());
 
   // mood vs activity insight, once there's enough data on both sides
   const withQuest: number[] = [];
   const without: number[] = [];
-  for (const [d, m] of Object.entries(moods)) if (m) ((st.countByDay[d] || 0) > 0 ? withQuest : without).push(m.v);
+  for (const [d, m] of Object.entries(moods)) if (m) ((st.countByDay[d] || 0) > 0 ? withQuest : without).push(m.last.v);
   if (withQuest.length >= 3 && without.length >= 3) {
     const avg = (a: number[]) => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
     box.append(
@@ -266,12 +344,20 @@ export function initChartTooltips(): void {
     const r = c.getBoundingClientRect();
     tip.textContent = c.dataset.tip ?? "";
     tip.hidden = false;
-    tip.style.left = Math.min(Math.max(r.left + r.width / 2, 130), innerWidth - 130) + "px";
-    tip.style.top = r.top - 6 + "px";
+    // Measured from the corner, so the tip gets its full width. Above the column if it fits, else below.
+    tip.style.left = tip.style.top = "0";
+    const { width, height } = tip.getBoundingClientRect();
+    const keepIn = (at: number, size: number, room: number) => Math.max(8, Math.min(at, room - size - 8));
+    const above = r.top - 6 - height;
+    tip.style.left = keepIn(r.left + r.width / 2 - width / 2, width, innerWidth) + "px";
+    tip.style.top = keepIn(above >= 8 ? above : r.bottom + 6, height, innerHeight) + "px";
   };
   const hide = () => (tip.hidden = true);
   document.addEventListener("pointerover", show);
   document.addEventListener("focusin", show);
+  document.addEventListener("click", show); // a second tap on the same day, after a scroll hid the tip
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", (e) => e.key === "Escape" && hide());
   document.addEventListener("pointerout", (e) => colFrom(e) && hide());
   document.addEventListener("scroll", hide, { passive: true });
 }

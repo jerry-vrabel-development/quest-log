@@ -61,6 +61,37 @@ export function moodByDay(moods: Mood[]): Partial<Record<string, Mood>> {
   return m;
 }
 
+/** How a day's mood moved, first check-in to latest. "single" means there's only one, so no direction. */
+export type MoodDirection = "rose" | "fell" | "level" | "single";
+
+export interface MoodDay {
+  /** Oldest first; never empty. */
+  checks: Mood[];
+  low: number;
+  high: number;
+  first: Mood;
+  last: Mood;
+  direction: MoodDirection;
+}
+
+/** Every day with a check-in: its check-ins in order, its range, and which way it went. */
+export function moodDays(moods: Mood[]): Partial<Record<string, MoodDay>> {
+  const days: Partial<Record<string, MoodDay>> = {};
+  for (const m of [...moods].sort((a, b) => a.at - b.at)) {
+    const d = (days[m.day] ??= { checks: [], low: m.v, high: m.v, first: m, last: m, direction: "single" });
+    d.checks.push(m);
+    d.low = Math.min(d.low, m.v);
+    d.high = Math.max(d.high, m.v);
+    d.last = m;
+    if (d.checks.length > 1)
+      d.direction =
+        m.v > d.first.v ? "rose"
+        : m.v < d.first.v ? "fell"
+        : "level";
+  }
+  return days;
+}
+
 const bump = (obj: Record<string, number>, key: string, by = 1) => (obj[key] = (obj[key] || 0) + by);
 
 export function computeStats(S: State, today: string): Stats {

@@ -88,6 +88,9 @@
   --line: #e4dfd4;
   --accent: #2f6f5e;
   --accent-soft: #dcebe5;
+  /* Mood rose / fell: a colorblind-safe pair, and only ever a backup to the shape. */
+  --rose: #1f6fcb;
+  --fell: #c2510c;
   /* Bright gold for fills and glows; --xp-text is the AA-contrast shade for small text. */
   --xp: #c7832a;
   --xp-text: #97631f;
@@ -109,6 +112,8 @@
     --line: #33312c;
     --accent: #6cc3a8;
     --accent-soft: #1f3a32;
+    --rose: #338ced;
+    --fell: #e76624;
     --xp: #e3a64f;
     --xp-text: #e3a64f;
     --warn: #ef8a6f;
@@ -129,6 +134,8 @@
   --line: #33312c;
   --accent: #6cc3a8;
   --accent-soft: #1f3a32;
+  --rose: #338ced;
+  --fell: #e76624;
   --xp: #e3a64f;
   --xp-text: #e3a64f;
   --warn: #ef8a6f;
@@ -850,8 +857,13 @@ legend {
 .chart .col:focus .bar-mark {
   opacity: 0.75;
 }
-.chart .col:hover .dot,
-.chart .col:focus .dot {
+.chart .col:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.chart .col:hover .mark,
+.chart .col:focus .mark {
   transform: translate(-50%, 50%) scale(1.25);
 }
 .mood-wrap {
@@ -882,19 +894,59 @@ legend {
   bottom: 0;
   border-left: 1px dashed var(--line);
 }
-.moods .dot {
+/* Drawn as a border, so the range still shows in Windows high contrast. */
+.moods .range {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 2px solid var(--muted);
+}
+.moods .dot,
+.moods .mark {
   position: absolute;
   left: 50%;
   transform: translate(-50%, 50%);
-  width: 12px;
-  height: 12px;
+}
+/* Earlier check-ins are small and hollow; the latest is bigger and filled. */
+.moods .dot,
+.mood-key .dot {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--muted);
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--card);
+  background: var(--card);
+}
+.mark {
+  width: 16px;
+  height: 16px;
+  overflow: visible;
+  fill: var(--accent);
+  stroke: var(--card);
+  stroke-width: 2px;
+  paint-order: stroke;
   transition: transform 0.15s;
 }
-.moods .dot.none {
-  display: none;
+.mark.rose {
+  fill: var(--rose);
+}
+.mark.fell {
+  fill: var(--fell);
+}
+.mood-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 8px 2px 0;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mood-key li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 .chart-tip {
   position: fixed;
@@ -906,8 +958,8 @@ legend {
   padding: 6px 9px;
   border-radius: 8px;
   max-width: 240px;
-  transform: translate(-50%, -100%);
-  white-space: normal;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .insight {
   font-size: 0.88rem;

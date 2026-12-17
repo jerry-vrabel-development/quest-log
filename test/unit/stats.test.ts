@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { completeQuest, recordFreeze, recordMood } from "../../src/core/rules";
-import { BADGES, checkBadges, computeStats, moodByDay } from "../../src/core/stats";
+import { BADGES, checkBadges, computeStats, moodByDay, moodDays } from "../../src/core/stats";
 import { emptyState, quest } from "../helpers/fixtures";
 
 const T = "2026-10-22";
@@ -15,6 +15,40 @@ describe("moodByDay", () => {
     ]);
     expect(m[T]?.v).toBe(6);
     expect(Object.keys(m)).toHaveLength(2);
+  });
+});
+
+describe("moodDays", () => {
+  /** A day of check-ins from values, one minute apart. */
+  const day = (...vs: number[]) => moodDays(vs.map((v, i) => ({ at: i * 60_000, day: T, v, s: 10 })))[T];
+
+  it("collects each day's check-ins in order, with the lowest, highest and latest", () => {
+    const days = moodDays([
+      { at: 30, day: T, v: 6, s: 10 },
+      { at: 10, day: T, v: 3, s: 10 },
+      { at: 20, day: T, v: 8, s: 10 },
+      { at: 5, day: "2026-10-21", v: 5, s: 10 },
+    ]);
+    expect(Object.keys(days).sort()).toEqual(["2026-10-21", T]);
+    expect(days[T]?.checks.map((m) => m.v)).toEqual([3, 8, 6]);
+    expect(days[T]).toMatchObject({ low: 3, high: 8, last: { v: 6 } });
+  });
+
+  it("direction goes from the first check-in to the latest, whatever happened between", () => {
+    expect(day(3, 6)?.direction).toBe("rose");
+    expect(day(7, 2, 5)?.direction).toBe("fell");
+    expect(day(4, 9, 4)).toMatchObject({ direction: "level", low: 4, high: 9 });
+  });
+
+  it("one check-in has no direction, and a day without any isn't there", () => {
+    expect(day(5)).toMatchObject({ direction: "single", low: 5, high: 5 });
+    expect(day()).toBeUndefined();
+  });
+
+  it("doesn't reorder the check-ins it was given", () => {
+    const moods = [2, 1].map((at) => ({ at, day: T, v: 5, s: 10 }));
+    moodDays(moods);
+    expect(moods.map((m) => m.at)).toEqual([2, 1]);
   });
 });
 

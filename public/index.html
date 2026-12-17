@@ -444,6 +444,23 @@
             <button type="button" class="btn small ghost danger" id="syncDelete">Delete my data from the server</button>
           </div>
           <p class="hint set-msg" id="syncMsg" role="status" aria-live="polite"></p>
+          <details class="sync-leak" id="syncLeak" hidden>
+            <summary>Does someone else have your code?</summary>
+            <p class="hint">You can replace it. Your old code stops working, and this device keeps everything.</p>
+            <ol class="hint">
+              <li>Open Quest Log on your other devices, so their latest changes are synced.</li>
+              <li>
+                On the device that has everything, wait for "synced" above, then choose
+                <b>Delete my data from the server</b>.
+              </li>
+              <li>Choose <b>Turn on sync</b>. You get a new code, and this device uploads its copy again.</li>
+              <li>Save the new code, link your other devices with it, and connect Claude again if you use it.</li>
+            </ol>
+            <p class="hint">
+              Until step 3 finishes, this device has the only full copy, so don't stop halfway. This can't take back
+              anything someone already copied.
+            </p>
+          </details>
         </div>
         <div class="set-block" id="assistBox" hidden>
           <div>

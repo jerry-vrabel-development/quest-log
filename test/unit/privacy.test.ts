@@ -51,6 +51,19 @@ describe("what sync shares with the server", () => {
     expect(JSON.stringify(splitState(merged).shared)).not.toContain("via Claude");
   });
 
+  it("keeps every quest and badge that share a moment, like wins Claude logs together", () => {
+    const S = life();
+    const { shared, secret } = splitState(S);
+    const now = { today: day, now: 10 }; // one call, so one time for all of them
+    for (const id of [2, 3, 4])
+      completeQuest(shared, quest(id, { name: `Win ${String(id)}` }), { ...now, via: "claude" });
+    for (const name of ["Kindling", "Thaw"]) shared.log.unshift({ t: "badge", at: 10, day, name });
+    const names = (log: State["log"]) => log.flatMap((e) => (e.t === "quest" || e.t === "badge" ? [e.name] : []));
+    const merged = mergeState(shared, secret);
+    expect(names(merged.log)).toEqual(["Thaw", "Kindling", "Win 4", "Win 3", "Win 2", "Walk Bash"]);
+    expect(merged.log.filter((e) => e.t === "mood")).toHaveLength(1);
+  });
+
   it("leaves an older, unsealed save as it is", () => {
     const S = life();
     expect(mergeState(S, null)).toEqual(S);

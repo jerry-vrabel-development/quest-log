@@ -67,6 +67,8 @@ flowchart LR
 
 **Share how I'm doing** (`src/core/report.ts`, `src/client/share.ts`). For when friends and family ask: Journey's 📤 button writes a short, honest update from the record for today, this week or this month, as a headline or a few lines. Mood is said in words, never as a number ("it's been a hard stretch", "mostly okay, with a couple of rough days"), along with what got done, energy, sleep and a highlight moment (its photo can go along). Anxiety, pain and notes stay out unless you turn them on. You see and can edit every word, then the phone's share sheet sends it, or Copy. The app itself never sends anything.
 
+**Summaries** (`src/core/summary.ts`, `src/client/summary.ts`). Journey sums up a day, a week (Monday to Sunday) or a month: quests, XP, areas, the most active day, comebacks, loot, badges, mood range and average, and your own notes, with arrows back through the record. Counts only go up: it says what happened and never compares one period with another, so a slow week never reads as a drop. It's worked out on the device, and nothing new is stored or sent.
+
 **Try the demo: [quest-log.forwardslash.workers.dev/?demo](https://quest-log.forwardslash.workers.dev/?demo)** (`src/client/demo.ts`). It starts the way a new person would: level 1, nothing logged, the starter quests. It's a sandbox: its own browser storage and media database, with sync, push and reminders off, so it never touches a real account or the server. Reset starts it over from level 1; Leave goes to the real app, untouched.
 
 **Frozen? Roll the dice** (`src/core/dice.ts`, `src/client/dice.ts`). When you can't start anything, the Frozen button tosses a 3D die (pure CSS) that clacks as it bounces and lands on one tiny step from a quest that's due, or on a built-in step like "Drink a glass of water" when none are. You can roll again, or tap "Do it" to start a two-minute timer. Finishing pays 5 XP, and the Journey log records which tiny step broke the freeze. That's shaping: the smallest possible step gets rewarded.
@@ -93,6 +95,7 @@ src/
     recovery.ts             the text file that keeps your sync code safe
     privacy.ts              what sync shares with the server and what stays sealed
     stats.ts                derived stats and badges
+    summary.ts              what happened in a day, week or month, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
     reminders.ts            when a reminder fires (used by app and cron)
     state.ts                fresh state, migrations, normalization

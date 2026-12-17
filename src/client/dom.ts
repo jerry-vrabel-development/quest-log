@@ -31,6 +31,10 @@ const fmtYmd = (d: string, opts: Intl.DateTimeFormatOptions) =>
 
 /** e.g. "Thu, Oct 22" */
 export const fmtDay = (d: string) => fmtYmd(d, { weekday: "short", month: "short", day: "numeric" });
+/** e.g. "Oct 22" */
+export const fmtMonthDay = (d: string) => fmtYmd(d, { month: "short", day: "numeric" });
+/** e.g. "October 2026" */
+export const fmtMonth = (d: string) => fmtYmd(d, { month: "long", year: "numeric" });
 /** e.g. "T" */
 export const fmtWeekdayNarrow = (d: string) => fmtYmd(d, { weekday: "narrow" });
 

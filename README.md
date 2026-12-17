@@ -98,6 +98,7 @@ src/
     privacy.ts              what sync shares with the server and what stays sealed
     stats.ts                derived stats and badges
     recap.ts                the year-end recap: what it says, and when it's offered
+    room.ts                 how big a synced record can be, and how full it is
     restore.ts              puts back log entries an old sync bug dropped
     summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation

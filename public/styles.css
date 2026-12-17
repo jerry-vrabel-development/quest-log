@@ -823,6 +823,61 @@ legend {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.summary-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.summary-nav .icon-btn {
+  flex: none;
+}
+/* Says "nowhere to go" by its dashed edge as well as by being fainter. */
+.summary-nav .icon-btn[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--muted);
+  cursor: default;
+}
+.summary-title {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+}
+.summary-title .dates {
+  white-space: nowrap;
+}
+.summary .share-choice {
+  flex-direction: row;
+}
+.summary .share-choice label {
+  display: flex;
+}
+.summary dl,
+.summary-empty {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 0;
+  padding: 12px;
+}
+.summary-empty {
+  color: var(--muted);
+}
+.summary dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 14px;
+}
+.summary dt {
+  grid-column: 1;
+  color: var(--muted);
+}
+.summary dd {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .chart {
   display: grid;
   grid-template-columns: repeat(14, 1fr);
@@ -1966,6 +2021,7 @@ a.moment-link-card:focus-visible {
   padding: 0 4px;
 }
 #shareDialog .share-choice label,
+.summary .share-choice label,
 #welcome .welcome-choice label,
 #shareDialog .share-photo {
   flex-direction: row;
@@ -1976,6 +2032,7 @@ a.moment-link-card:focus-visible {
   font-weight: 400;
 }
 #shareDialog .share-choice input,
+.summary .share-choice input,
 #welcome .welcome-choice input,
 #shareDialog .share-photo input {
   width: 1.1rem;

@@ -13,6 +13,11 @@ export interface News {
 /** Newest first. Only the newest is ever shown. */
 export const NEWS: readonly News[] = [
   {
+    id: "2026-12-summaries",
+    title: "New: look back at a day, a week or a month.",
+    body: "Journey now sums up what you did, with arrows to go further back. The mood chart shows the ups and downs within each day too.",
+  },
+  {
     id: "2026-11-party",
     title: "New: meet the Party.",
     body: "Each area of life has a companion who hands out its loot: the Healer for health, the Quartermaster for work, the Ranger for pets, and more. See who you've met in the Loot tab.",

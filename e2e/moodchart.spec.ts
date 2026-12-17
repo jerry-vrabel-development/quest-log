@@ -71,6 +71,41 @@ test("tapping a day lists its check-ins with times, values and labels", async ({
   await expect(day).toHaveAttribute("aria-label", /rose from 3 to 6.*9:05.*Rough.*8:05.*Okay/);
 });
 
+test("a focused day keeps its list while the page scrolls, until it leaves the screen", async ({ page }) => {
+  await withMoods(page, [
+    [1, 9, 3],
+    [1, 20, 6],
+  ]);
+  const tip = page.locator(".chart-tip");
+  // Focusing a day that's off screen scrolls it into view; that scroll must not hide its list.
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+  });
+  await columns(page)
+    .nth(11)
+    .evaluate((e) => {
+      e.focus({ preventScroll: true });
+    });
+  await page.keyboard.press("Tab");
+  await expect(columns(page).nth(12)).toBeFocused();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(tip).toBeVisible();
+  await page.evaluate(() => {
+    scrollBy(0, 40);
+  });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(tip).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await columns(page).nth(12).click();
+  await expect(tip).toBeVisible();
+  await page.evaluate(() => {
+    scrollTo(0, document.body.scrollHeight);
+  });
+  await expect(tip).toBeHidden();
+});
+
 test("a busy day's list stays on the screen", async ({ page }) => {
   await withMoods(
     page,

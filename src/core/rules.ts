@@ -19,7 +19,7 @@ export const MOOD_LOW = 4;
 export const PITY_AFTER = 3;
 const KEEP_DAYS = 120;
 const KEEP_LOG = 3000;
-const KEEP_INV = 300;
+export const KEEP_INV = 300;
 
 /** 1-10 scale. The ends are bookends: you can always go lower, and 10 is mostly theoretical. */
 export const MOODS = ["Bottom", "Awful", "Rough", "Low", "Meh", "Okay", "Decent", "Good", "Great", "Peak"].map(

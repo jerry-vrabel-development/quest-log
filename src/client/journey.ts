@@ -12,6 +12,7 @@ import { openShare } from "./share";
 import { momentsSection } from "./moments";
 import { render } from "./render";
 import { S, save, when } from "./store";
+import { recapCard } from "./recap";
 import { summarySection } from "./summary";
 
 const CHART_DAYS = 14;
@@ -324,6 +325,8 @@ export function renderJourney(box: HTMLElement, t: string): void {
   share.type = "button";
   share.onclick = openShare;
   box.append(share);
+  const recap = recapCard(t);
+  if (recap) box.append(recap);
   tiles(box, st);
   summarySection(box, t);
   xpChart(box, st, days, t);
@@ -342,7 +345,6 @@ export function initChartTooltips(): void {
   tip.hidden = true;
   document.body.append(tip);
   const colFrom = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>(".chart .col") : null);
-  let col: HTMLElement | null = null;
   const place = (c: HTMLElement) => {
     const r = c.getBoundingClientRect();
     tip.textContent = c.dataset.tip ?? "";
@@ -358,15 +360,15 @@ export function initChartTooltips(): void {
   const show = (e: Event) => {
     const c = colFrom(e);
     if (!c) return;
-    col = c;
     place(c);
   };
   const hide = () => (tip.hidden = true);
-  /** A focused day keeps its tip while it's on screen: tabbing to one scrolls the page by itself. */
-  const onScroll = () => {
+  /** Goes back to the day that has the focus, if it's on screen, or closes. A closed tip stays closed. */
+  const rest = (focused: string) => {
     if (tip.hidden) return;
-    const r = col?.getBoundingClientRect();
-    if (col && r && col === document.activeElement && r.bottom > 0 && r.top < innerHeight) place(col);
+    const c = document.querySelector<HTMLElement>(`.chart .col${focused}`);
+    const r = c?.getBoundingClientRect();
+    if (c && r && r.bottom > 0 && r.top < innerHeight) place(c);
     else hide();
   };
   document.addEventListener("pointerover", show);
@@ -375,11 +377,9 @@ export function initChartTooltips(): void {
   document.addEventListener("focusout", hide);
   document.addEventListener("keydown", (e) => e.key === "Escape" && hide());
   document.addEventListener("pointerout", (e) => {
-    if (!colFrom(e)) return;
-    // A mouse passing by (or the page scrolling under it) gives way to the day the keyboard is on.
-    col = document.querySelector<HTMLElement>(".chart .col:focus-visible");
-    if (col) place(col);
-    else hide();
+    // A mouse passing by gives way to the day the keyboard is on.
+    if (colFrom(e)) rest(":focus-visible");
   });
-  document.addEventListener("scroll", onScroll, { passive: true });
+  // Tabbing to a day scrolls the page by itself, so a focused day keeps its tip through a scroll.
+  document.addEventListener("scroll", () => rest(":focus"), { passive: true });
 }

@@ -27,7 +27,7 @@ export function tagPicker(box: HTMLElement): TagPicker {
   const input = el("input");
   input.id = id;
   input.maxLength = TAG_MAX;
-  input.placeholder = "e.g. walked Bash";
+  input.placeholder = "e.g. went for a walk";
   const label = el("label", "visually-hidden", "Add a tag");
   label.htmlFor = id;
   const add = el("button", "btn small ghost", "Add");

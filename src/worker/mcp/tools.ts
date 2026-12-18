@@ -71,7 +71,7 @@ const tagsInput = {
   type: "array",
   items: { type: "string", maxLength: TAG_MAX },
   maxItems: MAX_TAGS,
-  description: "The user's own short tags for what came with the day, e.g. 'walked Bash'. Use their words.",
+  description: "The user's own short tags for what came with the day, e.g. 'went for a walk'. Use their words.",
 } as const;
 
 const idInput = { type: "object", properties: { id: { type: "integer" } }, required: ["id"] } as const;

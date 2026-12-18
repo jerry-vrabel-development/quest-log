@@ -1,5 +1,5 @@
 /**
- * Tags on check-ins (#19): short words a person picks for what came with a day, like "walked Bash"
+ * Tags on check-ins (#19): short words a person picks for what came with a day, like "went for a walk"
  * or "pain". They live on the check-in itself (in `S.moods` and its log event), so they're sealed
  * with it in sync. There's no separate list: your tags are the ones you've used.
  *

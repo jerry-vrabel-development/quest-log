@@ -18,7 +18,7 @@ export interface Extras {
   focus?: number;
   sleep?: string;
   pain?: string;
-  /** Your own words for what came with the day, e.g. "walked Bash" (src/core/tags.ts). */
+  /** Your own words for what came with the day, e.g. "went for a walk" (src/core/tags.ts). */
   tags?: string[];
 }
 

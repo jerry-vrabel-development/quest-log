@@ -140,6 +140,8 @@ export interface State {
   updatedAt?: number;
   /** Finished months rolled up from the log (design note 0002), keyed "YYYY-MM". */
   rollups?: Rollups;
+  /** Months whose entries are safely in the yearly archive (read back and checked), "YYYY-MM". */
+  archived?: string[];
 }
 
 /** "Today" and "now" for a rule that records something. */

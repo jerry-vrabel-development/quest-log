@@ -2259,3 +2259,28 @@ a.moment-link-card:focus-visible {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Journey's "Tags and mood" (#19): words and counts only, so nothing rests on color. */
+.tag-patterns h3 {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+}
+.tag-counts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tag-counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.tag-counts .tag-name {
+  overflow-wrap: anywhere;
+}
+.tag-counts .tag-n {
+  color: var(--muted);
+  white-space: nowrap;
+}

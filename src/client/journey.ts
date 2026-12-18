@@ -1,4 +1,4 @@
-/** The Journey tab: stat tiles, 14-day charts, badges, best days, categories and the activity log. */
+/** The Journey tab: stat tiles, 14-day charts, tags and mood, badges, best days, categories and the activity log. */
 import { describeExtras } from "../core/checkin";
 import { addDays } from "../core/dates";
 import { moodLabel } from "../core/rules";
@@ -14,6 +14,7 @@ import { render } from "./render";
 import { S, save, when } from "./store";
 import { recapCard } from "./recap";
 import { summarySection } from "./summary";
+import { tagPatternsSection } from "./tagPatterns";
 
 const CHART_DAYS = 14;
 
@@ -331,6 +332,7 @@ export function renderJourney(box: HTMLElement, t: string): void {
   summarySection(box, t);
   xpChart(box, st, days, t);
   moodChart(box, st, days, t);
+  tagPatternsSection(box);
   badges(box);
   momentsSection(box);
   notesFromPastYou(box);

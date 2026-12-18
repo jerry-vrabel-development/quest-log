@@ -75,3 +75,13 @@ describe("what sync shares with the server", () => {
     expect(isPrivateBundle(null)).toBe(false);
   });
 });
+
+describe("sealed check-in XP of rolled-up months (PR 6)", () => {
+  it("goes into the sealed half, never the shared one, and comes back on merge", () => {
+    const S = emptyState({ checkinXp: { "2025-01-15": 5 } });
+    const { shared, secret } = splitState(S);
+    expect(JSON.stringify(shared)).not.toContain("2025-01-15");
+    expect(secret.checkinXp).toEqual({ "2025-01-15": 5 });
+    expect(mergeState(shared, secret).checkinXp).toEqual({ "2025-01-15": 5 });
+  });
+});

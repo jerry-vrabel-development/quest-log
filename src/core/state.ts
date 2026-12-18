@@ -2,7 +2,7 @@
 import { addDays, localYmd } from "./dates";
 import { restoreDropped } from "./restore";
 import { cleanArchived } from "./archive";
-import { cleanRollups } from "./rollup";
+import { cleanCheckinXp, cleanRollups } from "./rollup";
 import { DEFAULT_XP } from "./rules";
 import { REPEATS, type LogEvent, type Quest, type Repeat, type State } from "./types";
 
@@ -119,6 +119,7 @@ export function upgradeState(input: unknown): State {
   });
   if (S.rollups !== undefined) out.rollups = cleanRollups(S.rollups);
   if (S.archived !== undefined) out.archived = cleanArchived(S.archived);
+  if (S.checkinXp !== undefined) out.checkinXp = cleanCheckinXp(S.checkinXp);
   out.log = restoreDropped(out);
   return out;
 }

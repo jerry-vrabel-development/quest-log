@@ -103,6 +103,7 @@ src/
     room.ts                 how big a synced record can be, and how full it is
     pack.ts                 how the synced record is stored: gzip + base64
     rollup.ts               finished months kept as daily totals, wins and badges (read with the log)
+    archive.ts              the yearly archive of old log entries: format, merging, checks
     restore.ts              puts back log entries an old sync bug dropped
     history.ts              your history as CSV, and how full the log is
     tags.ts                 tags on check-ins: cleaning, the list of your tags, rename and remove, tags on harder and better days
@@ -120,6 +121,7 @@ src/
     session.ts              opening screen; welcome and farewell chimes
     moments.ts, media.ts    saving moments, files in IndexedDB, the Journey gallery and replay
     backup.ts               encrypted backup and restore of moment files when sync is on
+    archive.ts              copies months older than 12 into the yearly archive, on the device and sealed in the cloud
     moodEdit.ts             fix or delete a mood check-in from the activity log
     render.ts, journey.ts, editor.ts, settings.ts, reminders.ts, sync.ts, ...
     sw.ts                   service worker → public/sw.js (cache name = content hash of the build)

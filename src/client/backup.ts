@@ -8,6 +8,7 @@
  *
  * A pass runs after every successful sync and after saving a moment. Passes never overlap.
  */
+import { ARCHIVE_PREFIX } from "../core/archive";
 import { fileIds } from "../core/moments";
 import { MEDIA_QUOTA_BYTES, seal, unseal, vaultKey } from "../core/vault";
 import { $ } from "./dom";
@@ -102,7 +103,8 @@ async function pass(): Promise<void> {
   const wanted = new Set(withFiles.map((m) => m.id));
   const now = Date.now();
   for (const item of remote.items)
-    if (!wanted.has(item.id) && now - item.at > ORPHAN_AGE_MS) await removeBackup(item.id);
+    if (!item.id.startsWith(ARCHIVE_PREFIX) && !wanted.has(item.id) && now - item.at > ORPHAN_AGE_MS)
+      await removeBackup(item.id); // archives are never swept: they're the full record of old months
   if (restored) render();
   const after = await list();
   status = full ? { kind: "full" } : { kind: "ok", count: after.items.length, used: after.used };

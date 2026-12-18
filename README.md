@@ -102,6 +102,7 @@ src/
     recap.ts                the year-end recap: what it says, and when it's offered
     room.ts                 how big a synced record can be, and how full it is
     restore.ts              puts back log entries an old sync bug dropped
+    history.ts              your history as CSV, and how full the log is
     tags.ts                 tags on check-ins: cleaning, the list of your tags, rename and remove, tags on harder and better days
     summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
@@ -258,3 +259,4 @@ npm run types                               # regenerate worker-configuration.d.
 - Reminders: a quest with no time set reminds at 9:00 AM. Each occurrence fires once, and reminders stop 6 hours after the due time.
 - Repeating quests roll forward when completed or missed, so skipped days don't pile up as overdue.
 - Calendar export (.ics) and the JSON backup work with or without sync.
+- Settings → History downloads everything the app holds as a spreadsheet (CSV, oldest first) and says how full the log is (3,000 entries; the oldest drop off when it's full). Cells that would run as formulas are written as text.

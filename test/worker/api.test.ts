@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { State } from "../../src/core/types";
-import { MAX_STATE_BYTES } from "../../src/core/room";
+import { MAX_STATE_BYTES, MAX_UPLOAD_BYTES } from "../../src/core/room";
+import { PACK_PREFIX, packState } from "../../src/core/pack";
+import { getUser, usersWithPush } from "../../src/worker/db";
 import { handleApi, type ApiEnv } from "../../src/worker/api";
 import type { PushSender } from "../../src/worker/push";
 import { sha256Hex } from "../../src/core/vault";
@@ -124,8 +126,12 @@ describe("state sync", () => {
   it.each([
     ["malformed JSON", { raw: "{nope" }, 400],
     ["missing quests", { body: { state: {} } }, 400],
-    ["oversized body", { raw: JSON.stringify({ state: { quests: [], pad: "x".repeat(MAX_STATE_BYTES) } }) }, 413],
-    ["a body oversized in bytes, though not in characters", { raw: "é".repeat(MAX_STATE_BYTES / 2 + 1) }, 413],
+    [
+      "an upload over the upload limit",
+      { raw: JSON.stringify({ state: { quests: [], pad: "x".repeat(MAX_UPLOAD_BYTES) } }) },
+      413,
+    ],
+    ["an upload over the limit in bytes, though not in characters", { raw: "é".repeat(MAX_UPLOAD_BYTES / 2 + 1) }, 413],
   ])("rejects %s", async (_, opts, status) => {
     expect((await call("PUT", "/api/state", opts)).status).toBe(status);
   });
@@ -287,5 +293,64 @@ describe("delete my data", () => {
 
   it("needs the sync code", async () => {
     expect((await call("DELETE", "/api/account", { code: null })).status).toBe(401);
+  });
+});
+
+describe("state is stored packed (gzip) in D1", () => {
+  const stored = (code = CODE) =>
+    (async () => {
+      const id = await sha256Hex(code);
+      return (env.DB.raw.prepare("SELECT state FROM users WHERE id = ?").get(id) as { state: string }).state;
+    })();
+
+  it("stores the packed form and gives back the same state", async () => {
+    const S = emptyState();
+    S.quests = [quest(1, { name: "Walk Bash" })];
+    expect((await put(S)).status).toBe(200);
+    expect((await stored()).startsWith(PACK_PREFIX)).toBe(true);
+    const got = (await read(await call("GET", "/api/state"))) as { state: State };
+    expect(got.state.quests[0]?.name).toBe("Walk Bash");
+  });
+
+  it("still reads a row saved before packing, and packs it on the next save", async () => {
+    const id = await sha256Hex(CODE);
+    const S = emptyState();
+    S.xp = 40;
+    env.DB.raw
+      .prepare("INSERT INTO users (id, state, tz, updated_at) VALUES (?, ?, ?, ?)")
+      .run(id, JSON.stringify(S), "America/Chicago", 1000);
+    expect((await getUser(env.DB, id))?.state.xp).toBe(40);
+    expect((await put(S, { create: false })).status).toBe(200);
+    expect((await stored()).startsWith(PACK_PREFIX)).toBe(true);
+  });
+
+  it("measures the limit on what's stored: a big record that packs small is taken", async () => {
+    const S = emptyState() as State & { pad?: string };
+    S.pad = "Walk Bash, dishes, stretch. ".repeat(Math.ceil(MAX_STATE_BYTES / 20));
+    expect(JSON.stringify(S).length).toBeGreaterThan(MAX_STATE_BYTES);
+    expect((await put(S)).status).toBe(200);
+  });
+
+  it("refuses a record that's still too big once packed, and stores nothing", async () => {
+    const S = emptyState() as State & { pad?: string };
+    const bytes = new Uint8Array(MAX_STATE_BYTES);
+    for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+    S.pad = Buffer.from(bytes).toString("base64"); // random: barely packs
+    expect((await packState(JSON.stringify(S))).length).toBeGreaterThan(MAX_STATE_BYTES);
+    const res = await put(S);
+    expect(res.status).toBe(413);
+    expect(await read(res)).toEqual({ error: "too_large" });
+    expect(await getUser(env.DB, await sha256Hex(CODE))).toBeNull();
+  });
+
+  it("gives the reminder job unpacked state", async () => {
+    expect((await put(emptyState())).status).toBe(200);
+    const id = await sha256Hex(CODE);
+    env.DB.raw
+      .prepare("INSERT INTO subs (endpoint, user_id, created_at) VALUES (?, ?, ?)")
+      .run("https://p.test/1", id, 1);
+    const users = await usersWithPush(env.DB);
+    expect(users).toHaveLength(1);
+    expect(JSON.parse(users.map((u) => u.state).join(""))).toMatchObject({ quests: [] });
   });
 });

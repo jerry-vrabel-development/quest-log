@@ -1,4 +1,5 @@
 // Data access for D1. Every SQL statement the Worker runs lives here.
+import { packState, unpackState } from "../core/pack";
 import type { State } from "../core/types";
 
 export const DEFAULT_TZ = "America/Chicago";
@@ -41,7 +42,9 @@ export async function getUser(db: D1Database, userId: string): Promise<StoredUse
     .prepare("SELECT state, updated_at, tz FROM users WHERE id = ?")
     .bind(userId)
     .first<Omit<UserRow, "id">>();
-  return row ? { state: JSON.parse(row.state) as State, updatedAt: row.updated_at, tz: row.tz || DEFAULT_TZ } : null;
+  return row ?
+      { state: JSON.parse(await unpackState(row.state)) as State, updatedAt: row.updated_at, tz: row.tz || DEFAULT_TZ }
+    : null;
 }
 
 export async function getUpdatedAt(db: D1Database, userId: string): Promise<number | null> {
@@ -52,17 +55,20 @@ export async function getUpdatedAt(db: D1Database, userId: string): Promise<numb
   return row ? row.updated_at : null;
 }
 
+/** What a state is stored as. Check its length against MAX_STATE_BYTES before saving. */
+export const storedState = (state: unknown): Promise<string> => packState(JSON.stringify(state));
+
 /** Saves to an account that exists. Returns false (and stores nothing) if it was deleted. */
 export async function updateUser(
   db: D1Database,
   userId: string,
-  state: unknown,
+  stored: string,
   tz: string,
   updatedAt: number,
 ): Promise<boolean> {
   const r = await db
     .prepare("UPDATE users SET state = ?2, tz = ?3, updated_at = ?4 WHERE id = ?1")
-    .bind(userId, JSON.stringify(state), tz, updatedAt)
+    .bind(userId, stored, tz, updatedAt)
     .run();
   return r.meta.changes > 0;
 }
@@ -71,7 +77,7 @@ export async function updateUser(
 export async function createUser(
   db: D1Database,
   userId: string,
-  state: unknown,
+  stored: string,
   tz: string,
   updatedAt: number,
 ): Promise<void> {
@@ -80,16 +86,24 @@ export async function createUser(
       `INSERT INTO users (id, state, tz, updated_at) VALUES (?1, ?2, ?3, ?4)
        ON CONFLICT(id) DO UPDATE SET state = ?2, tz = ?3, updated_at = ?4`,
     )
-    .bind(userId, JSON.stringify(state), tz, updatedAt)
+    .bind(userId, stored, tz, updatedAt)
     .run();
 }
 
-/** Users with at least one push subscription (the only ones the cron needs to look at). */
+/** Users with at least one push subscription (the only ones the cron needs to look at), state as JSON text. */
 export async function usersWithPush(db: D1Database): Promise<Omit<UserRow, "updated_at">[]> {
   const { results } = await db
     .prepare("SELECT u.id, u.state, u.tz FROM users u WHERE EXISTS (SELECT 1 FROM subs s WHERE s.user_id = u.id)")
     .all<Omit<UserRow, "updated_at">>();
-  return results;
+  const out: Omit<UserRow, "updated_at">[] = [];
+  for (const r of results) {
+    try {
+      out.push({ ...r, state: await unpackState(r.state) });
+    } catch {
+      // a damaged row is skipped, as one that won't parse already is
+    }
+  }
+  return out;
 }
 
 /* ---------- push subscriptions ---------- */

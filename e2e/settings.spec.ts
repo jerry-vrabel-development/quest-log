@@ -95,7 +95,7 @@ test("History says how full the log is and downloads everything as a spreadsheet
     localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], moods: [], log, days: [] }));
   });
   await openSettings(page);
-  await expect(page.locator("#historyRoom")).toHaveText("Your log holds 1 of 3,000 entries.");
+  await expect(page.locator("#historyRoom")).toHaveText("Full detail: the last 12 months, 1 entry.");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download", exact: true }).click(),
@@ -108,11 +108,11 @@ test("History says how full the log is and downloads everything as a spreadsheet
 
 test("History warns before the log fills, and says what happens then", async ({ page }) => {
   await page.addInitScript(() => {
-    const log = Array.from({ length: 2400 }, (_, i) => ({ t: "badge", at: i + 1, day: "2026-12-01", name: "x" }));
+    const log = Array.from({ length: 16000 }, (_, i) => ({ t: "badge", at: i + 1, day: "2026-12-01", name: "x" }));
     localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], moods: [], log, days: [] }));
   });
   await openSettings(page);
   await expect(page.locator("#historyRoom")).toHaveText(
-    "Your log holds 2,400 of 3,000 entries. When it's full, the oldest entries drop off. Download your history to keep them.",
+    "Full detail: the last 12 months, 16,000 entries. When the log reaches 20,000 entries, the oldest drop off. Download your history to keep them.",
   );
 });

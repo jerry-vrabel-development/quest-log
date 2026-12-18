@@ -11,7 +11,7 @@ import { S, reset, save, setState, today } from "./store";
 import { setSplashOn, splashOn } from "./session";
 import { setSoundOn, soundOn } from "./sound";
 import { ROOM_WARN_PERCENT } from "../core/room";
-import { pushState } from "./sync";
+import { SYNC, pushState } from "./sync";
 import { clearTold, tell } from "./toast";
 
 const THEMES: readonly State["theme"][] = ["", "light", "dark"];
@@ -90,15 +90,20 @@ function showTags(): void {
   );
 }
 
-/** How full the log is (history and storage roadmap): honest about what happens when it fills. */
+/** What's kept in detail, where older months went, and (near the cap) what happens when it fills. */
 function showHistoryRoom(): void {
   const { used, max, percent } = logRoom(S);
   const n = (x: number) => x.toLocaleString("en-US");
-  const line = `Your log holds ${n(used)} of ${n(max)} entries.`;
-  $("#historyRoom").textContent =
-    percent >= ROOM_WARN_PERCENT ?
-      `${line} When it's full, the oldest entries drop off. Download your history to keep them.`
-    : line;
+  const parts = [`Full detail: the last 12 months, ${n(used)} ${used === 1 ? "entry" : "entries"}.`];
+  if (S.archived?.length)
+    parts.push(
+      SYNC.code ?
+        "Older months are in your yearly archive, on this device and encrypted in the cloud."
+      : "Older months are in your yearly archive on this device only. Download your history to keep a copy elsewhere.",
+    );
+  if (percent >= ROOM_WARN_PERCENT)
+    parts.push(`When the log reaches ${n(max)} entries, the oldest drop off. Download your history to keep them.`);
+  $("#historyRoom").textContent = parts.join(" ");
 }
 
 export function initSettings(): void {

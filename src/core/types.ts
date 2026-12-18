@@ -142,6 +142,8 @@ export interface State {
   rollups?: Rollups;
   /** Months whose entries are safely in the yearly archive (read back and checked), "YYYY-MM". */
   archived?: string[];
+  /** Check-in XP by day for rolled-up months: kept in the sealed half, never in a rollup. */
+  checkinXp?: Record<string, number>;
 }
 
 /** "Today" and "now" for a rule that records something. */

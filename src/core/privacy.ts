@@ -25,6 +25,8 @@ export interface PrivateBundle {
   moments: Moment[];
   memSeen: string[];
   profile?: Profile;
+  /** Check-in XP by day for rolled-up months (design note 0002). */
+  checkinXp?: Record<string, number>;
 }
 
 /** A state as the server holds it: the shared part, plus the sealed private part. */
@@ -42,6 +44,7 @@ export function splitState(S: State): { shared: SharedState; secret: PrivateBund
     moments: S.moments ?? [],
     memSeen: S.memSeen ?? [],
     ...(S.profile ? { profile: S.profile } : {}),
+    ...(S.checkinXp ? { checkinXp: S.checkinXp } : {}),
   };
   const shared: SharedState = {
     ...S,
@@ -53,6 +56,7 @@ export function splitState(S: State): { shared: SharedState; secret: PrivateBund
   };
   delete shared.vault;
   delete shared.profile;
+  delete shared.checkinXp;
   return { shared, secret };
 }
 
@@ -90,6 +94,7 @@ export function mergeState(shared: SharedState, secret: PrivateBundle | null): S
     moments: union(secret.moments, S.moments ?? [], (m) => m.id),
     memSeen: secret.memSeen.length ? secret.memSeen : (S.memSeen ?? []),
     ...((secret.profile ?? S.profile) ? { profile: secret.profile ?? S.profile } : {}),
+    ...((secret.checkinXp ?? S.checkinXp) ? { checkinXp: secret.checkinXp ?? S.checkinXp } : {}),
   };
 }
 

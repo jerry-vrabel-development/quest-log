@@ -112,7 +112,8 @@ describe("logRoom", () => {
   it("says how full the log is", () => {
     const S = emptyState();
     expect(logRoom(S)).toEqual({ used: 0, max: KEEP_LOG, percent: 0 });
-    S.log = Array.from({ length: 2400 }, (_, i) => ({ t: "badge" as const, at: i, day: "2026-12-01", name: "x" }));
-    expect(logRoom(S)).toEqual({ used: 2400, max: KEEP_LOG, percent: 80 });
+    const n = (KEEP_LOG * 4) / 5;
+    S.log = Array.from({ length: n }, (_, i) => ({ t: "badge" as const, at: i, day: "2026-12-01", name: "x" }));
+    expect(logRoom(S)).toEqual({ used: n, max: KEEP_LOG, percent: 80 });
   });
 });

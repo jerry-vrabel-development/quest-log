@@ -102,6 +102,7 @@ src/
     recap.ts                the year-end recap: what it says, and when it's offered
     room.ts                 how big a synced record can be, and how full it is
     pack.ts                 how the synced record is stored: gzip + base64
+    rollup.ts               finished months kept as daily totals, wins and badges (read with the log)
     restore.ts              puts back log entries an old sync bug dropped
     history.ts              your history as CSV, and how full the log is
     tags.ts                 tags on check-ins: cleaning, the list of your tags, rename and remove, tags on harder and better days

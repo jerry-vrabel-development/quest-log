@@ -19,6 +19,7 @@ import { runs } from "./streaks";
 import { addDays } from "./dates";
 import { describeMoment } from "./moments";
 import type { Moment, State } from "./types";
+import { badgeEvents, questDays, type QuestDay } from "./rollup";
 
 export type MemoryKind = "moment" | "note" | "comeback" | "hard-day" | "best-day" | "area" | "badge" | "mood";
 
@@ -49,52 +50,46 @@ export const MOOD_MEMORY_MIN = 6;
 export const NOTE_MAX = 280;
 
 const plural = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
-const list = (names: string[], max = 3) =>
-  names.slice(0, max).join(" · ") + (names.length > max ? ` · +${String(names.length - max)} more` : "");
 
 /** Every memory the record holds from before `today`. */
 export function candidates(S: State, today: string): Memory[] {
   const out: Memory[] = [];
-  const quests = S.log.filter((e) => e.t === "quest" && e.day < today);
-  const byDay = new Map<string, { names: string[]; xp: number }>();
-  const byDayArea = new Map<string, string[]>();
-  for (const e of [...quests].reverse()) {
-    if (e.t !== "quest") continue;
-    const d = byDay.get(e.day) ?? { names: [], xp: 0 };
-    d.names.push(e.name);
-    d.xp += e.xp;
-    byDay.set(e.day, d);
-    const key = `${e.g}\u0000${e.day}`;
-    byDayArea.set(key, [...(byDayArea.get(key) ?? []), e.name]);
-  }
+  // Rolled-up months (design note 0002) and the log alike. A rolled-up day keeps its counts and XP,
+  // and names its biggest wins rather than every quest.
+  const byDay = new Map([...questDays(S)].filter(([day]) => day < today));
+  const names = (d: QuestDay, area?: string) =>
+    d.items.filter((e) => area === undefined || e.g === area).map((e) => e.name);
+  const listOf = (shown: string[], total: number, max = 3) =>
+    shown.slice(0, max).join(" · ") +
+    (total > Math.min(max, shown.length) ? ` · +${String(total - Math.min(max, shown.length))} more` : "");
 
   // Your best days: the top five by quests done (XP breaks ties).
   [...byDay.entries()]
-    .sort(([, a], [, b]) => b.names.length - a.names.length || b.xp - a.xp)
+    .sort(([, a], [, b]) => b.quests - a.quests || b.xp - a.xp)
     .slice(0, 5)
     .forEach(([day, d]) => {
-      if (d.names.length < 2) return;
+      if (d.quests < 2) return;
       out.push({
         id: `best:${day}`,
         kind: "best-day",
         day,
-        headline: `${plural(d.names.length, "quest")} and ${String(d.xp)} XP in one day`,
-        detail: `Including ${list(d.names)}`,
+        headline: `${plural(d.quests, "quest")} and ${String(d.xp)} XP in one day`,
+        detail: `Including ${listOf(names(d), d.quests)}`,
       });
     });
 
   // Wins by area: what you got done in each category on each day.
-  for (const [key, names] of byDayArea) {
-    const [area = "", day = ""] = key.split("\u0000");
-    out.push({
-      id: `area:${area}:${day}`,
-      kind: "area",
-      day,
-      area,
-      headline: `${area}: ${plural(names.length, "quest")} done`,
-      detail: list(names),
-    });
-  }
+  for (const [day, d] of byDay)
+    for (const [area, n] of Object.entries(d.areas)) {
+      out.push({
+        id: `area:${area}:${day}`,
+        kind: "area",
+        day,
+        area,
+        headline: `${area}: ${plural(n, "quest")} done`,
+        detail: listOf(names(d, area), n),
+      });
+    }
 
   // Comebacks: every run after the first started with a return.
   const past = runs(S.days.filter((d) => d < today));
@@ -102,7 +97,7 @@ export function candidates(S: State, today: string): Memory[] {
     const prev = past[i]; // the run before this one
     let gap = 0;
     for (let d = addDays(prev.end, 1); d < run.start; d = addDays(d, 1)) gap++;
-    const first = byDay.get(run.start)?.names[0];
+    const first = byDay.get(run.start)?.items[0]?.name;
     out.push({
       id: `comeback:${run.start}`,
       kind: "comeback",
@@ -122,24 +117,31 @@ export function candidates(S: State, today: string): Memory[] {
       kind: "hard-day",
       day,
       headline: "A hard day, and you still moved",
-      detail: `You did: ${list(d.names)}`,
+      detail: `You did: ${listOf(names(d), d.quests)}`,
     });
   }
 
-  for (const e of S.log) {
-    if (e.day >= today) continue;
-    if (e.t === "badge")
-      out.push({ id: `badge:${e.name}`, kind: "badge", day: e.day, headline: `You earned ${e.name}`, detail: "" });
-    if (e.t === "mood" && e.v >= MOOD_MEMORY_MIN && e.note.trim()) {
+  // Badges and good check-ins, newest first. Check-ins come from S.moods, which is never trimmed.
+  const dated = [
+    ...badgeEvents(S).map((b) => ({ at: b.at, push: () => badge(b) })),
+    ...S.moods.map((m) => ({ at: m.at, push: () => mood(m) })),
+  ].sort((a, b) => b.at - a.at);
+  const badge = (b: { name: string; day: string }) => {
+    if (b.day < today)
+      out.push({ id: `badge:${b.name}`, kind: "badge", day: b.day, headline: `You earned ${b.name}`, detail: "" });
+  };
+  const mood = (m: State["moods"][number]) => {
+    const note = (m.note ?? "").trim();
+    if (m.day < today && m.v >= MOOD_MEMORY_MIN && note)
       out.push({
-        id: `mood:${String(e.at)}`,
+        id: `mood:${String(m.at)}`,
         kind: "mood",
-        day: e.day,
-        headline: `You felt ${moodLabel(e.v).toLowerCase()} (${String(e.v)})`,
-        detail: e.note.trim(),
+        day: m.day,
+        headline: `You felt ${moodLabel(m.v).toLowerCase()} (${String(m.v)})`,
+        detail: note,
       });
-    }
-  }
+  };
+  for (const x of dated) x.push();
 
   for (const m of S.moments ?? []) {
     if (m.day >= today) continue;

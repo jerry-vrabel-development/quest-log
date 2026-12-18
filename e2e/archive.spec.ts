@@ -195,7 +195,7 @@ test("a month marked archived but missing from the archive is archived again bef
   expect(await localArchive(page, 2025)).toContain(NAME);
 });
 
-/** Clicks a Settings button (by id: two are labelled "Export") and returns the downloaded file's text. */
+/** Clicks a Settings button (by id) and returns the downloaded file's text. */
 async function downloadText(page: Page, id: string): Promise<string> {
   const [file] = await Promise.all([page.waitForEvent("download"), page.locator(id).click()]);
   return readFileSync(await file.path(), "utf8");

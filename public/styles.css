@@ -784,6 +784,73 @@ legend {
   color: var(--bg);
   font-weight: 700;
 }
+/* ---------- tags on check-ins (#19) ---------- */
+.tag-picker {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.tag-picker legend {
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.tag-picker legend .hint {
+  font-weight: 400;
+}
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tag.on {
+  border: 2px solid var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+.tag-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+dialog .tag-add input {
+  flex: 1;
+  min-width: 0;
+}
+.tag-manage {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tag-manage li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tag-manage li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tag-manage .count {
+  white-space: nowrap;
+  color: var(--muted);
+}
 .log-pic {
   display: block;
   max-width: 120px;
@@ -2181,4 +2248,39 @@ a.moment-link-card:focus-visible {
   display: block;
   margin-top: 4px;
   color: var(--muted);
+}
+
+/* Read by screen readers, not shown. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Journey's "Tags and mood" (#19): words and counts only, so nothing rests on color. */
+.tag-patterns h3 {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+}
+.tag-counts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tag-counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.tag-counts .tag-name {
+  overflow-wrap: anywhere;
+}
+.tag-counts .tag-n {
+  color: var(--muted);
+  white-space: nowrap;
 }

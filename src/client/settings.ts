@@ -1,8 +1,9 @@
 /** Settings dialog: theme, calendar export, backup / restore, reset. */
 import { DEMO, resetDemo } from "./demo";
 import { buildIcs } from "../core/ics";
+import { removeTag, renameTag, tagList } from "../core/tags";
 import type { State } from "../core/types";
-import { $, download } from "./dom";
+import { $, download, el } from "./dom";
 import { updateNotifUI } from "./reminders";
 import { render } from "./render";
 import { S, reset, save, setState, today } from "./store";
@@ -43,9 +44,54 @@ async function restore(e: Event): Promise<void> {
   }
 }
 
+const plural = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+
+/** Your tags (#19), each with how many check-ins have it, and buttons to rename or remove it. */
+function showTags(): void {
+  const list = $("#tagsList");
+  const tags = tagList(S);
+  if (!tags.length) {
+    list.replaceChildren(el("li", "hint", "No tags yet. Add some when you log how you are."));
+    return;
+  }
+  list.replaceChildren(
+    ...tags.map(([tag, n]) => {
+      const li = el("li");
+      const rename = el("button", "btn small ghost", "Rename");
+      const remove = el("button", "btn small ghost danger", "Remove");
+      rename.type = remove.type = "button";
+      rename.setAttribute("aria-label", `Rename ${tag}`);
+      remove.setAttribute("aria-label", `Remove ${tag}`);
+      rename.onclick = () => {
+        const to = prompt(`Rename "${tag}" to:`, tag);
+        if (to === null) return;
+        const changed = renameTag(S, tag, to);
+        if (!changed) return;
+        save();
+        render();
+        showTags();
+        tell("#tagsMsg", `Renamed on ${plural(changed, "check-in")}.`);
+      };
+      remove.onclick = () => {
+        if (!confirm(`Remove "${tag}" from ${plural(n, "check-in")}? The check-ins stay.`)) return;
+        const changed = removeTag(S, tag);
+        save();
+        render();
+        showTags();
+        tell("#tagsMsg", `Removed from ${plural(changed, "check-in")}.`);
+      };
+      const name = el("span", "", `${tag} `);
+      name.append(el("span", "count", `· ${String(n)}`));
+      li.append(name, rename, remove);
+      return li;
+    }),
+  );
+}
+
 export function initSettings(): void {
   $("#settingsBtn").onclick = () => {
     updateNotifUI();
+    showTags();
     $<HTMLDialogElement>("#settings").showModal();
   };
   $("#settings").addEventListener("close", clearTold); // don't show an old message next time

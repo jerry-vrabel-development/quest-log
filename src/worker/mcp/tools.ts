@@ -15,6 +15,7 @@ import {
 } from "../../core/quests";
 import { XP_VALUES, completeQuest, level, moodLabel, queueReward, recordMood, streak } from "../../core/rules";
 import { splitWins } from "../../core/report";
+import { MAX_TAGS, TAG_MAX, cleanTags } from "../../core/tags";
 import { upgradeState } from "../../core/state";
 import { SUMMARY_PERIODS, summaryFor, type SummaryPeriod } from "../../core/summary";
 import { REPEATS, type Mood, type Quest, type State } from "../../core/types";
@@ -64,6 +65,13 @@ const questInput = {
 const moodIdInput = {
   type: "integer",
   description: "The check-in's id, from list_moods or the log_mood reply.",
+} as const;
+
+const tagsInput = {
+  type: "array",
+  items: { type: "string", maxLength: TAG_MAX },
+  maxItems: MAX_TAGS,
+  description: "The user's own short tags for what came with the day, e.g. 'went for a walk'. Use their words.",
 } as const;
 
 const idInput = { type: "object", properties: { id: { type: "integer" } }, required: ["id"] } as const;
@@ -119,7 +127,7 @@ export const TOOLS = [
     name: "log_mood",
     title: "Log mood",
     description:
-      "Record a check-in: mood on the 1-10 scale, with an optional note. Optional extras, each 1-5: anxiety (1 calm … 5 very high), energy (1 empty … 5 full), body (1 rough … 5 strong), focus (1 scattered … 5 locked in); and short notes on sleep and pain. Only log what the user actually said; never guess a number.",
+      "Record a check-in: mood on the 1-10 scale, with an optional note. Optional extras, each 1-5: anxiety (1 calm … 5 very high), energy (1 empty … 5 full), body (1 rough … 5 strong), focus (1 scattered … 5 locked in); short notes on sleep and pain; and tags. Only log what the user actually said; never guess a number or a tag.",
     inputSchema: {
       type: "object",
       properties: {
@@ -146,6 +154,7 @@ export const TOOLS = [
         },
         sleep: { type: "string", maxLength: 140, description: "e.g. '5 hours, woke at 3'" },
         pain: { type: "string", maxLength: 140, description: "e.g. 'lower back, mild'" },
+        tags: tagsInput,
       },
       required: ["value"],
     },
@@ -165,13 +174,14 @@ export const TOOLS = [
     name: "edit_mood",
     title: "Edit mood check-in",
     description:
-      "Fix a check-in's mood value or note by id. Pass only what changes; note:'' clears the note. Only change what the user asked to change.",
+      "Fix a check-in's mood value, note or tags by id. Pass only what changes; note:'' clears the note. Only change what the user asked to change.",
     inputSchema: {
       type: "object",
       properties: {
         id: moodIdInput,
         value: { type: "integer", minimum: 1, maximum: 10 },
         note: { type: "string", maxLength: NOTE_MAX },
+        tags: { ...tagsInput, description: "Replaces the check-in's tags; [] removes them." },
       },
       required: ["id"],
     },
@@ -471,9 +481,11 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
     const m = findMood(ctx.S, a.id);
     const v = a.value === undefined ? m.v : Number(a.value);
     if (a.note !== undefined && typeof a.note !== "string") throw new ToolError("note must be a string.");
+    if (a.tags !== undefined && !Array.isArray(a.tags)) throw new ToolError("tags must be a list of words.");
     const note = typeof a.note === "string" ? a.note : (m.note ?? "");
+    const tags = Array.isArray(a.tags) ? cleanTags(a.tags) : undefined;
     try {
-      editMood(ctx.S, m.at, { v, note });
+      editMood(ctx.S, m.at, { v, note, tags });
     } catch {
       throw new ToolError("value must be an integer from 1 to 10.");
     }

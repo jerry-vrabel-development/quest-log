@@ -13,6 +13,11 @@ export interface News {
 /** Newest first. Only the newest is ever shown. */
 export const NEWS: readonly News[] = [
   {
+    id: "2026-12-tags",
+    title: "New: tags on your check-ins.",
+    body: 'Tap a few words for what came with the day, like "went for a walk" or "pain". Journey shows which ones come up on your harder and better days. Rename or remove them in Settings.',
+  },
+  {
     id: "2026-12-recap",
     title: "New: your year, and a recap from December 26.",
     body: "Journey now sums up the year and all time. From December 26 to January 31 it also has a recap you can open, if you'd like one.",

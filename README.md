@@ -69,6 +69,8 @@ flowchart LR
 
 **Summaries** (`src/core/summary.ts`, `src/client/summary.ts`). Journey sums up a day, a week (Monday to Sunday), a month, a year or all time: quests, XP, areas, the most active day, comebacks, loot, badges, mood range and average, and your own notes, with arrows back through the record. Counts only go up: it says what happened and never compares one period with another, so a slow week never reads as a drop. It's worked out on the device, and nothing new is stored or sent.
 
+**Tags on check-ins** (`src/core/tags.ts`, `src/client/tagPicker.ts`, `src/client/tagPatterns.ts`). A check-in can carry a few short words for what came with the day, like "went for a walk" or "pain". New users get starter tags until they have their own. Tags can be changed on any check-in and renamed or removed everywhere from Settings. They're sealed with the check-in in sync. Journey's "Tags and mood" lists the tags that came up at least 3 times on check-ins at 4 or below and at 7 or above. It shows what went together, never what caused what, and never compares one period with another.
+
 **The year-end recap** (`src/core/recap.ts`, `src/client/recap.ts`). From December 26 to January 31, Journey has a card that opens the year in a loot chest: quests and XP, top areas, the biggest day, wins, badges and loot, comebacks, and a photo or note of your own. It never opens by itself, and it leaves mood out. Open the app with `?recap` to try it early.
 
 **Try the demo: [quest-log.forwardslash.workers.dev/?demo](https://quest-log.forwardslash.workers.dev/?demo)** (`src/client/demo.ts`). It starts the way a new person would: level 1, nothing logged, the starter quests. It's a sandbox: its own browser storage and media database, with sync, push and reminders off, so it never touches a real account or the server. Reset starts it over from level 1; Leave goes to the real app, untouched.
@@ -100,6 +102,7 @@ src/
     recap.ts                the year-end recap: what it says, and when it's offered
     room.ts                 how big a synced record can be, and how full it is
     restore.ts              puts back log entries an old sync bug dropped
+    tags.ts                 tags on check-ins: cleaning, the list of your tags, rename and remove, tags on harder and better days
     summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
     reminders.ts            when a reminder fires (used by app and cron)
@@ -186,9 +189,9 @@ CI runs everything on every push and pull request, including a check that `worke
 | `complete_quest` | Completes by id; repeating quests roll forward                                                                         |
 | `update_quest`   | Rename, reschedule, change the tiny step, etc.                                                                         |
 | `delete_quest`   | Delete by id (marked destructive)                                                                                      |
-| `log_mood`       | 1–10 check-in with an optional note and extras; replies with the check-in's id                                         |
+| `log_mood`       | 1–10 check-in with an optional note, extras and tags; replies with the check-in's id                                   |
 | `list_moods`     | Recent check-ins with ids, newest first                                                                                |
-| `edit_mood`      | Fix a check-in's value or note by id                                                                                   |
+| `edit_mood`      | Fix a check-in's value, note or tags by id                                                                             |
 | `delete_mood`    | Delete a check-in by id; the day's XP moves to the next check-in (marked destructive)                                  |
 | `get_summary`    | A calendar day, week, month, year or all time with wins by name, or level, streak, quests and mood per day over N days |
 

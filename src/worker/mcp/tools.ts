@@ -19,7 +19,8 @@ import { MAX_TAGS, TAG_MAX, cleanTags } from "../../core/tags";
 import { upgradeState } from "../../core/state";
 import { SUMMARY_PERIODS, summaryFor, type SummaryPeriod } from "../../core/summary";
 import { REPEATS, type Mood, type Quest, type State } from "../../core/types";
-import { getUser, updateUser } from "../db";
+import { MAX_STATE_BYTES } from "../../core/room";
+import { getUser, storedState, updateUser } from "../db";
 
 /** A problem the model can fix (bad id, bad input). Returned as an isError tool result, not a protocol error. */
 export class ToolError extends Error {}
@@ -555,7 +556,10 @@ export async function callTool(
   rollMissed(S.quests, t); // as in the app: missed repeating quests move to today
   const save = async () => {
     S.updatedAt = Date.now();
-    if (!(await updateUser(env.DB, userId, S, user.tz, S.updatedAt))) throw gone(); // deleted just now
+    const stored = await storedState(S);
+    if (stored.length > MAX_STATE_BYTES)
+      throw new ToolError("Your Quest Log record is too big to save from here. Open the app: Settings explains.");
+    if (!(await updateUser(env.DB, userId, stored, user.tz, S.updatedAt))) throw gone(); // deleted just now
   };
   return impl[name]({ S, t, tz: user.tz, now, save }, args);
 }

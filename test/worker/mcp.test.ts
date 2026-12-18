@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { unpackState } from "../../src/core/pack";
+import { MAX_STATE_BYTES } from "../../src/core/room";
 import type { State } from "../../src/core/types";
 import { PROTOCOL_VERSIONS, handleMcp } from "../../src/worker/mcp/server";
 import { TOOLS } from "../../src/worker/mcp/tools";
@@ -42,7 +44,9 @@ async function tool(name: string, args: Record<string, unknown> = {}): Promise<{
   return { text: r.result.content[0].text, isError: !!r.result.isError };
 }
 const state = async (): Promise<State> =>
-  JSON.parse((await env.DB.prepare("SELECT state FROM users").first<{ state: string }>())!.state) as State;
+  JSON.parse(
+    await unpackState((await env.DB.prepare("SELECT state FROM users").first<{ state: string }>())!.state),
+  ) as State;
 
 describe("protocol", () => {
   it("negotiates the protocol version", async () => {
@@ -115,6 +119,19 @@ describe("tools", () => {
     const r = await tool("add_quests", { quests: [{ name: "Too late" }] });
     expect(r.text).toContain("No Quest Log data found");
     expect(await prepare("SELECT COUNT(*) AS n FROM users").first()).toEqual({ n: 0 });
+  });
+
+  it("won't save a record too big to store, and says where to look", async () => {
+    const bytes = new Uint8Array(MAX_STATE_BYTES);
+    for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+    const vault = Buffer.from(bytes).toString("base64"); // sealed data: random, so it barely packs
+    await env.DB.prepare("UPDATE users SET state = ?1")
+      .bind(JSON.stringify(emptyState({ vault } as Partial<State>)))
+      .run();
+    const r = await tool("add_quests", { quests: [{ name: "One more" }] });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("too big to save from here");
+    expect((await state()).quests).toHaveLength(0);
   });
 
   it("add_quests is all-or-nothing when one quest is invalid", async () => {

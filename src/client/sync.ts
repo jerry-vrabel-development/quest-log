@@ -5,7 +5,8 @@
  */
 import { isPrivateBundle, mergeState, splitState, type SharedState } from "../core/privacy";
 import { RECOVERY_FILE, recoveryText } from "../core/recovery";
-import { ROOM_WARN_PERCENT, byteLength, percentUsed } from "../core/room";
+import { packState } from "../core/pack";
+import { ROOM_WARN_PERCENT, percentUsed } from "../core/room";
 import type { State } from "../core/types";
 import { seal, sha256Hex, unseal, vaultKey } from "../core/vault";
 import { processRewards } from "./actions";
@@ -191,8 +192,9 @@ export async function pushState(force = false): Promise<boolean> {
     return false;
   }
   try {
+    const state = await sealedState(code);
     const body = JSON.stringify({
-      state: await sealedState(code),
+      state,
       updatedAt: S.updatedAt || Date.now(),
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       force,
@@ -217,7 +219,8 @@ export async function pushState(force = false): Promise<boolean> {
     }
     if (res.ok) {
       settled(code);
-      roomUsed = percentUsed(byteLength(body));
+      // Measured as the server stores it (packed), so both count the same bytes.
+      roomUsed = percentUsed((await packState(JSON.stringify(state))).length);
     }
     setSyncStatus(res.ok ? "synced" : "error");
     return res.ok;

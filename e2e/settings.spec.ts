@@ -98,7 +98,7 @@ test("History says how full the log is and downloads everything as a spreadsheet
   await expect(page.locator("#historyRoom")).toHaveText("Full detail: the last 12 months, 1 entry.");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download", exact: true }).click(),
+    page.getByRole("button", { name: "Download history" }).click(),
   ]);
   expect(file.suggestedFilename()).toMatch(/^quest-log-history-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = readFileSync(await file.path(), "utf8").split("\r\n");
@@ -115,4 +115,21 @@ test("History warns before the log fills, and says what happens then", async ({ 
   await expect(page.locator("#historyRoom")).toHaveText(
     "Full detail: the last 12 months, 16,000 entries. When the log reaches 20,000 entries, the oldest drop off. Download your history to keep them.",
   );
+});
+
+test("every button in Settings has its own name, which starts with the words on it", async ({ page }) => {
+  await openSettings(page);
+  const buttons = page.locator("#settings button:visible");
+  const names = await buttons.evaluateAll((els) =>
+    els.map((b) => ({
+      shown: b.textContent.trim(),
+      name: b.getAttribute("aria-label") ?? b.textContent.trim(),
+    })),
+  );
+  const counts = new Map<string, number>();
+  for (const { name } of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  expect([...counts].filter(([, n]) => n > 1).map(([name]) => name)).toEqual([]);
+  for (const { shown, name } of names) expect(name.toLowerCase().startsWith(shown.toLowerCase())).toBe(true);
+  await expect(page.getByRole("button", { name: "Export calendar" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Export backup" })).toHaveCount(1);
 });

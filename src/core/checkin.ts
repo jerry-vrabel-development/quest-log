@@ -1,8 +1,9 @@
 /**
  * Check-in extras: besides mood (1-10), a log can say how anxious, how much energy, how the body
  * feels and how focused, each on a five-step scale in words (never color), plus short notes on
- * sleep and pain. All optional: on a hard day, mood alone is a complete log.
+ * sleep and pain, and tags of your own (#19). All optional: on a hard day, mood alone is a complete log.
  */
+import { cleanTags } from "./tags";
 export const SCALE_KEYS = ["anxiety", "energy", "body", "focus"] as const;
 export type ScaleKey = (typeof SCALE_KEYS)[number];
 
@@ -17,6 +18,8 @@ export interface Extras {
   focus?: number;
   sleep?: string;
   pain?: string;
+  /** Your own words for what came with the day, e.g. "walked Bash" (src/core/tags.ts). */
+  tags?: string[];
 }
 
 export const SCALES: Record<ScaleKey, { name: string; steps: readonly [string, string, string, string, string] }> = {
@@ -44,6 +47,8 @@ export function cleanExtras(input: Record<string, unknown>): Extras {
   const pain = note(input.pain);
   if (sleep) out.sleep = sleep;
   if (pain) out.pain = pain;
+  const tags = cleanTags(input.tags);
+  if (tags.length) out.tags = tags;
   return out;
 }
 
@@ -56,5 +61,6 @@ export function describeExtras(e: Extras): string {
   }
   if (e.sleep) parts.push(`Sleep: ${e.sleep}`);
   if (e.pain) parts.push(`Pain: ${e.pain}`);
+  if (e.tags?.length) parts.push(`Tags: ${e.tags.join(", ")}`);
   return parts.join(" · ");
 }

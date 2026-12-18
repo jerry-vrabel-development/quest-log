@@ -100,6 +100,7 @@ src/
     recap.ts                the year-end recap: what it says, and when it's offered
     room.ts                 how big a synced record can be, and how full it is
     restore.ts              puts back log entries an old sync bug dropped
+    tags.ts                 tags on check-ins: cleaning, the list of your tags, rename and remove
     summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
     reminders.ts            when a reminder fires (used by app and cron)
@@ -186,9 +187,9 @@ CI runs everything on every push and pull request, including a check that `worke
 | `complete_quest` | Completes by id; repeating quests roll forward                                                                         |
 | `update_quest`   | Rename, reschedule, change the tiny step, etc.                                                                         |
 | `delete_quest`   | Delete by id (marked destructive)                                                                                      |
-| `log_mood`       | 1–10 check-in with an optional note and extras; replies with the check-in's id                                         |
+| `log_mood`       | 1–10 check-in with an optional note, extras and tags; replies with the check-in's id                                   |
 | `list_moods`     | Recent check-ins with ids, newest first                                                                                |
-| `edit_mood`      | Fix a check-in's value or note by id                                                                                   |
+| `edit_mood`      | Fix a check-in's value, note or tags by id                                                                             |
 | `delete_mood`    | Delete a check-in by id; the day's XP moves to the next check-in (marked destructive)                                  |
 | `get_summary`    | A calendar day, week, month, year or all time with wins by name, or level, streak, quests and mood per day over N days |
 

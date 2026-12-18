@@ -9,12 +9,14 @@ import { $, el, fmtClock, fmtDay } from "./dom";
 import { deleteMedia } from "./media";
 import { render } from "./render";
 import { S, save } from "./store";
+import { tagPicker, type TagPicker } from "./tagPicker";
 import { toast } from "./toast";
 
 const dialog = () => $<HTMLDialogElement>("#moodEdit");
 let editing: number | undefined;
 let value = 0;
 let deleteArmed = false;
+let tags: TagPicker | undefined;
 
 function paint(): void {
   for (const b of $("#moodEditRow").querySelectorAll<HTMLButtonElement>(".mood-btn")) {
@@ -39,6 +41,7 @@ export function openMoodEditor(at: number): void {
   value = mood.v;
   $("#moodEditWhen").textContent = `${fmtDay(mood.day)} · ${fmtClock(mood.at)}`;
   $<HTMLTextAreaElement>("#moodEditNote").value = mood.note ?? "";
+  tags?.reset(mood.tags);
   paint();
   armDelete(false);
   dialog().showModal();
@@ -46,7 +49,11 @@ export function openMoodEditor(at: number): void {
 
 function saveEdit(): void {
   if (editing === undefined) return;
-  editMood(S, editing, { v: value, note: $<HTMLTextAreaElement>("#moodEditNote").value });
+  editMood(S, editing, {
+    v: value,
+    note: $<HTMLTextAreaElement>("#moodEditNote").value,
+    tags: tags?.picked() ?? [],
+  });
   save();
   render();
   dialog().close();
@@ -72,6 +79,7 @@ function remove(): void {
 }
 
 export function initMoodEditor(): void {
+  tags = tagPicker($("#moodEditTags"));
   const row = $("#moodEditRow");
   for (const m of MOODS) {
     const b = el("button", "mood-btn", String(m.v));

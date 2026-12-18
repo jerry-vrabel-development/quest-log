@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { historyCsv, logRoom } from "../../src/core/history";
 import { KEEP_LOG } from "../../src/core/rules";
-import type { State } from "../../src/core/types";
+import type { LogEvent, State } from "../../src/core/types";
 import { emptyState } from "../helpers/fixtures";
 
 const time = (at: number) => `t${String(at)}`;
@@ -115,5 +115,26 @@ describe("logRoom", () => {
     const n = (KEEP_LOG * 4) / 5;
     S.log = Array.from({ length: n }, (_, i) => ({ t: "badge" as const, at: i, day: "2026-12-01", name: "x" }));
     expect(logRoom(S)).toEqual({ used: n, max: KEEP_LOG, percent: 80 });
+  });
+});
+
+describe("historyCsv with the yearly archive (before trimming ships)", () => {
+  it("includes archived months that have left the log, once each, oldest first", () => {
+    const S = sample();
+    const old: LogEvent[] = [
+      { t: "quest", at: -2, day: "2025-01-15", id: 9, name: "Old win", g: "Home", xp: 25 },
+      { t: "mood", at: -1, day: "2025-01-20", v: 6, s: 10, note: "", xp: 5 },
+    ];
+    S.moods.push({ at: -1, day: "2025-01-20", v: 6, s: 10, note: "" });
+    const all = rows(historyCsv(S, time, [...old, ...S.log])); // the log's own entries aren't repeated
+    expect(all.map((r) => r[3])).toEqual([
+      "What",
+      "Old win",
+      "Mood 6 out of 10",
+      "Walk",
+      "Mood 3 out of 10",
+      "Drink a glass of water",
+      "Best Friend",
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 // Settings is a modal dialog, so anything shown on the page is behind it. What a button did has to be said inside.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const CODE = "a".repeat(43);
@@ -84,4 +85,34 @@ test("a backup can be restored with the keyboard alone", async ({ page }) => {
     buffer: Buffer.from(JSON.stringify({ quests: [], xp: 40 })),
   });
   await onTop(page, "Backup loaded. 0 quests, 40 XP.");
+});
+
+test("History says how full the log is and downloads everything as a spreadsheet", async ({ page }) => {
+  await page.addInitScript(() => {
+    const log = [
+      { t: "quest", at: Date.UTC(2026, 11, 1, 15), day: "2026-12-01", id: 1, name: "Walk", g: "Health", xp: 15 },
+    ];
+    localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], moods: [], log, days: [] }));
+  });
+  await openSettings(page);
+  await expect(page.locator("#historyRoom")).toHaveText("Your log holds 1 of 3,000 entries.");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/^quest-log-history-\d{4}-\d{2}-\d{2}\.csv$/);
+  const lines = readFileSync(await file.path(), "utf8").split("\r\n");
+  expect(lines[0]).toBe("\uFEFFDate,Time,Type,What,Area,XP,Mood,Tags,Details,Note,Via");
+  expect(lines[1]).toMatch(/^2026-12-01,[^,]+,Quest,Walk,Health,15,/);
+});
+
+test("History warns before the log fills, and says what happens then", async ({ page }) => {
+  await page.addInitScript(() => {
+    const log = Array.from({ length: 2400 }, (_, i) => ({ t: "badge", at: i + 1, day: "2026-12-01", name: "x" }));
+    localStorage.setItem("quest-log-v2", JSON.stringify({ quests: [], moods: [], log, days: [] }));
+  });
+  await openSettings(page);
+  await expect(page.locator("#historyRoom")).toHaveText(
+    "Your log holds 2,400 of 3,000 entries. When it's full, the oldest entries drop off. Download your history to keep them.",
+  );
 });

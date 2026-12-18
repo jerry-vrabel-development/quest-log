@@ -166,6 +166,15 @@ describe("tools", () => {
     expect(S.xp).toBe(5);
   });
 
+  it("log_mood and edit_mood take tags, and list_moods shows them", async () => {
+    const { text } = await tool("log_mood", { value: 6, tags: ["walked Bash", "Walked bash", "outside"] });
+    expect(text).toContain("Tags: walked Bash, outside");
+    expect((await state()).moods[0]?.tags).toEqual(["walked Bash", "outside"]);
+    expect((await tool("edit_mood", { id: NOW, tags: ["outside"] })).text).toContain("Tags: outside");
+    expect((await tool("list_moods")).text).toContain("Tags: outside");
+    expect((await tool("edit_mood", { id: NOW, tags: "outside" })).isError).toBe(true);
+  });
+
   it("log_mood records extras in words, ignoring anything off the scale", async () => {
     expect(
       (await tool("log_mood", { value: 3, anxiety: 4, energy: 1, focus: 9, sleep: "4 hours", note: "rough night" }))

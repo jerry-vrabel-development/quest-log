@@ -224,6 +224,7 @@
             ><input id="logPain" maxlength="140" placeholder="e.g. lower back, mild"
           /></label>
         </details>
+        <div id="logTags"></div>
         <label
           >Note <span class="hint">(optional)</span
           ><textarea id="logNote" rows="2" maxlength="280" placeholder="Anything you want to remember"></textarea>
@@ -283,6 +284,7 @@
         <h2 id="moodEditTitle">Edit check-in</h2>
         <p class="hint" id="moodEditWhen"></p>
         <div class="mood-row" id="moodEditRow" role="group" aria-label="Mood"></div>
+        <div id="moodEditTags"></div>
         <label>Note<textarea id="moodEditNote" rows="3" placeholder="Anything you want to remember"></textarea></label>
         <div class="ed-actions">
           <button type="button" class="btn ghost danger" id="moodEditDelete">Delete</button>
@@ -513,6 +515,14 @@
             <p class="hint">What's stored, where, and who can read it.</p>
           </div>
           <a class="btn small ghost" href="privacy.html">Read</a>
+        </div>
+        <div class="set-block" id="tagsBox">
+          <div>
+            <b>Your tags</b>
+            <p class="hint">On every check-in that has them. Renaming or removing changes them all.</p>
+            <p class="hint set-msg" id="tagsMsg" role="status" aria-live="polite"></p>
+          </div>
+          <ul class="tag-manage" id="tagsList"></ul>
         </div>
         <div class="set-row">
           <div>

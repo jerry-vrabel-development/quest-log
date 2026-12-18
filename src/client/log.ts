@@ -1,7 +1,7 @@
 /**
  * The Log: a check-in you start yourself, whenever you like. Nothing prompts for it, and nothing
  * shows today's answer back afterwards (a 2 shouldn't follow you around all day). Mood is the only
- * required tap; anxiety, energy, body and focus, notes on sleep and pain, and a picture or GIF are
+ * required tap; anxiety, energy, body and focus, notes on sleep and pain, tags, and a picture or GIF are
  * all optional. The click comes first, then the reward; XP is once a day.
  */
 import { LOG_GIF_MAX_BYTES, SCALES, SCALE_KEYS, cleanExtras, type ScaleKey } from "../core/checkin";
@@ -10,12 +10,14 @@ import { logMood } from "./actions";
 import { backupSoon } from "./backup";
 import { $, el, isCancel } from "./dom";
 import { resizePhoto, saveMedia } from "./media";
+import { tagPicker, type TagPicker } from "./tagPicker";
 
 const dialog = () => $<HTMLDialogElement>("#logDialog");
 
 let mood: number | null = null;
 const steps = new Map<ScaleKey, number>();
 let picture: Blob | null = null;
+let tags: TagPicker | undefined;
 
 /** Paints which buttons are chosen (aria-pressed), in the open dialog only. */
 function paint(): void {
@@ -51,6 +53,7 @@ export function openLog(): void {
   setPicture(null);
   $<HTMLDetailsElement>("#logMore").open = false;
   $("#logError").textContent = "";
+  tags?.reset();
   paint();
   dialog().showModal();
 }
@@ -70,6 +73,7 @@ async function onSave(e: SubmitEvent): Promise<void> {
     ...Object.fromEntries(steps),
     sleep: $<HTMLInputElement>("#logSleep").value,
     pain: $<HTMLInputElement>("#logPain").value,
+    tags: tags?.picked(),
   });
   let media: string | undefined;
   if (picture) {
@@ -89,6 +93,7 @@ async function onSave(e: SubmitEvent): Promise<void> {
 }
 
 export function initLog(): void {
+  tags = tagPicker($("#logTags"));
   const row = $("#logMoodRow");
   for (const m of MOODS) {
     const b = el("button", "mood-btn", String(m.v));

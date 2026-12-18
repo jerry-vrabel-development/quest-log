@@ -11,6 +11,7 @@
  * check-in of a day takes the reward back.
  */
 import { MOOD_XP } from "./rules";
+import { setTags } from "./tags";
 import type { LogEvent, Mood, State } from "./types";
 
 export const NOTE_MAX = 280;
@@ -24,18 +25,24 @@ const findEvent = (S: State, at: number): MoodEvent | undefined => S.log.find((e
 export const isMoodValue = (v: unknown): v is number =>
   Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10;
 
-/** Changes a check-in's value and note. Returns false if there is no check-in at that time. */
-export function editMood(S: State, at: number, { v, note }: { v: number; note: string }): boolean {
+/** Changes a check-in's value, note and, if given, tags. Returns false if there is no check-in at that time. */
+export function editMood(
+  S: State,
+  at: number,
+  { v, note, tags }: { v: number; note: string; tags?: string[] },
+): boolean {
   if (!isMoodValue(v)) throw new RangeError(`mood must be 1-10, got ${String(v)}`);
   const mood = S.moods.find((m) => m.at === at);
   if (!mood) return false;
   const clean = note.trim().slice(0, NOTE_MAX);
   mood.v = v;
   mood.note = clean;
+  if (tags) setTags(mood, tags);
   const e = findEvent(S, at);
   if (e) {
     e.v = v;
     e.note = clean;
+    if (tags) setTags(e, tags);
   }
   return true;
 }

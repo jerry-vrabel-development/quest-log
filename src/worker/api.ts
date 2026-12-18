@@ -1,6 +1,6 @@
 // The app's REST API: state sync, moment file backup, push subscriptions and the notification outbox.
 // Authenticated by the sync code as a bearer token; the server only stores its hash.
-import { MAX_STATE_BYTES, byteLength } from "../core/room";
+import { MAX_STATE_BYTES, MAX_UPLOAD_BYTES, byteLength } from "../core/room";
 import { isValidTimeZone } from "../core/dates";
 import { revokeGrants } from "./authorize";
 import {
@@ -12,6 +12,7 @@ import {
   getUpdatedAt,
   getUser,
   removeSub,
+  storedState,
   takeOutbox,
   updateUser,
 } from "./db";
@@ -55,7 +56,7 @@ const routes: Partial<Record<string, Handler>> = {
 
   async "PUT /api/state"(req, env, userId) {
     const text = await req.text();
-    if (byteLength(text) > MAX_STATE_BYTES) return json({ error: "too_large" }, 413);
+    if (byteLength(text) > MAX_UPLOAD_BYTES) return json({ error: "too_large" }, 413);
     let body: PutStateBody | null;
     try {
       body = JSON.parse(text) as PutStateBody | null;
@@ -88,8 +89,11 @@ const routes: Partial<Record<string, Handler>> = {
       const prev = (await getUser(env.DB, userId))?.state as { vault?: unknown } | undefined;
       if (typeof prev?.vault === "string") sealed.vault = prev.vault;
     }
-    if (existing === null) await createUser(env.DB, userId, body.state, tz, updatedAt);
-    else if (!(await updateUser(env.DB, userId, body.state, tz, updatedAt))) return noAccount();
+    // The limit is on what's stored (packed), so the server and the app count the same bytes.
+    const stored = await storedState(body.state);
+    if (stored.length > MAX_STATE_BYTES) return json({ error: "too_large" }, 413);
+    if (existing === null) await createUser(env.DB, userId, stored, tz, updatedAt);
+    else if (!(await updateUser(env.DB, userId, stored, tz, updatedAt))) return noAccount();
     return json({ ok: true, updatedAt });
   },
 

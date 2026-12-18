@@ -101,7 +101,9 @@ src/
     stats.ts                derived stats and badges
     recap.ts                the year-end recap: what it says, and when it's offered
     room.ts                 how big a synced record can be, and how full it is
+    pack.ts                 how the synced record is stored: gzip + base64
     restore.ts              puts back log entries an old sync bug dropped
+    history.ts              your history as CSV, and how full the log is
     tags.ts                 tags on check-ins: cleaning, the list of your tags, rename and remove, tags on harder and better days
     summary.ts              what happened in a day, week, month, year or all time, without comparing
     quests.ts               views, sorting, roll-forward of missed repeats, input validation
@@ -201,6 +203,7 @@ CI runs everything on every push and pull request, including a check that `worke
 
 - **No accounts.** The app generates a random 256-bit **sync code**, and the server stores only its SHA-256 hash. To link a second device, paste the code into it. Nobody can recover a lost code, so Settings asks you to copy or download it until you do. A leaked code is replaced by deleting the account and turning sync on again: the device uploads its copy under a new code (steps in Settings).
 - **Sync** is last-write-wins with a `409` guard: if another device saved something newer, the client pulls before it pushes.
+- **Storage.** Each account's state is one D1 row, stored packed: gzip, then base64, behind a `gz1:` prefix (`src/core/pack.ts`). A row saved before packing is plain JSON and still reads, and it's packed on its next save. The 1.8 MB limit is measured on the packed form, and the app measures its own upload the same way, so its "room for sync" warning matches the server. The sealed vault is ciphertext and barely packs; the readable part (quests and the log) shrinks several times.
 - **Push** needs no payload encryption library. Every 5 minutes the cron finds due reminders in each user's own time zone, writes them to an outbox, and sends an **empty**, VAPID-signed push. The service worker wakes up, fetches the outbox and shows the notifications.
 
 ## Deploy
@@ -258,3 +261,4 @@ npm run types                               # regenerate worker-configuration.d.
 - Reminders: a quest with no time set reminds at 9:00 AM. Each occurrence fires once, and reminders stop 6 hours after the due time.
 - Repeating quests roll forward when completed or missed, so skipped days don't pile up as overdue.
 - Calendar export (.ics) and the JSON backup work with or without sync.
+- Settings → History downloads everything the app holds as a spreadsheet (CSV, oldest first) and says how full the log is (3,000 entries; the oldest drop off when it's full). Cells that would run as formulas are written as text.

@@ -1,14 +1,16 @@
 /** Settings dialog: theme, calendar export, backup / restore, reset. */
 import { DEMO, resetDemo } from "./demo";
+import { historyCsv, logRoom } from "../core/history";
 import { buildIcs } from "../core/ics";
 import { removeTag, renameTag, tagList } from "../core/tags";
 import type { State } from "../core/types";
-import { $, download, el } from "./dom";
+import { $, download, el, fmtClock } from "./dom";
 import { updateNotifUI } from "./reminders";
 import { render } from "./render";
 import { S, reset, save, setState, today } from "./store";
 import { setSplashOn, splashOn } from "./session";
 import { setSoundOn, soundOn } from "./sound";
+import { ROOM_WARN_PERCENT } from "../core/room";
 import { pushState } from "./sync";
 import { clearTold, tell } from "./toast";
 
@@ -88,10 +90,22 @@ function showTags(): void {
   );
 }
 
+/** How full the log is (history and storage roadmap): honest about what happens when it fills. */
+function showHistoryRoom(): void {
+  const { used, max, percent } = logRoom(S);
+  const n = (x: number) => x.toLocaleString("en-US");
+  const line = `Your log holds ${n(used)} of ${n(max)} entries.`;
+  $("#historyRoom").textContent =
+    percent >= ROOM_WARN_PERCENT ?
+      `${line} When it's full, the oldest entries drop off. Download your history to keep them.`
+    : line;
+}
+
 export function initSettings(): void {
   $("#settingsBtn").onclick = () => {
     updateNotifUI();
     showTags();
+    showHistoryRoom();
     $<HTMLDialogElement>("#settings").showModal();
   };
   $("#settings").addEventListener("close", clearTold); // don't show an old message next time
@@ -121,6 +135,8 @@ export function initSettings(): void {
   };
   $("#exportBtn").onclick = () =>
     download(JSON.stringify(S, null, 2), `quest-log-backup-${today()}.json`, "application/json");
+  $("#historyBtn").onclick = () =>
+    download(historyCsv(S, fmtClock), `quest-log-history-${today()}.csv`, "text/csv;charset=utf-8");
   $("#importBtn").onclick = () => {
     $<HTMLInputElement>("#importFile").click();
   };

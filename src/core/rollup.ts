@@ -81,11 +81,15 @@ export function rollupMonth(S: Pick<State, "log" | "quests">, month: string, tod
   };
 }
 
-/** Finished months older than the ones kept in detail, with entries in the log and no rollup yet. */
-export function rollableMonths(S: Pick<State, "log" | "rollups">, today: string): string[] {
-  const cutoff = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - KEEP_MONTHS, 1))
+/** The oldest month kept in full detail ("YYYY-MM"): this month and the 12 before it. */
+export const detailStart = (today: string): string =>
+  new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - KEEP_MONTHS, 1))
     .toISOString()
     .slice(0, 7);
+
+/** Finished months older than the ones kept in detail, with entries in the log and no rollup yet. */
+export function rollableMonths(S: Pick<State, "log" | "rollups">, today: string): string[] {
+  const cutoff = detailStart(today);
   const months = new Set(S.log.map((e) => monthOf(e.day)).filter((mo) => mo < cutoff && !has(S.rollups, mo)));
   return [...months].sort();
 }

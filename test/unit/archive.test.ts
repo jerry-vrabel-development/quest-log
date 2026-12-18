@@ -7,6 +7,8 @@ import {
   hasMonth,
   mergeArchives,
   parseArchive,
+  splitBackup,
+  withArchives,
 } from "../../src/core/archive";
 import { upgradeState } from "../../src/core/state";
 import { MEDIA_ID_RE } from "../../src/worker/media";
@@ -93,5 +95,26 @@ describe("archivableMonths", () => {
     const log = [q("2025-11-30", 3), q("2025-12-01", 4), q("2025-10-05", 2), q("2024-12-31", 1)];
     expect(archivableMonths({ log }, "2026-12-18")).toEqual(["2024-12", "2025-10", "2025-11"]);
     expect(archivableMonths({ log, archived: ["2025-10"] }, "2026-12-18")).toEqual(["2024-12", "2025-11"]);
+  });
+});
+
+describe("backups carry the yearly archive", () => {
+  it("are the state plus each year's archive, and come apart again on restore", () => {
+    const S = upgradeState({ quests: [], xp: 30, archived: ["2025-10"] });
+    const file = addMonth(null, 2025, "2025-10", oct);
+    const backup = JSON.parse(JSON.stringify(withArchives(S, [file]))) as unknown;
+    const { state, archives } = splitBackup(backup);
+    expect(state).toEqual(JSON.parse(JSON.stringify(S)));
+    expect(state).not.toHaveProperty("archiveFiles");
+    expect(archives).toEqual([file]);
+  });
+
+  it("restore an older backup with no archives, and skip any that aren't valid", () => {
+    expect(splitBackup({ quests: [] }).archives).toEqual([]);
+    const { archives } = splitBackup({
+      quests: [],
+      archiveFiles: [{ v: 1, year: 2025, months: { "2025-10": oct } }, "junk", { v: 9 }],
+    });
+    expect(archives.map((a) => a.year)).toEqual([2025]);
   });
 });

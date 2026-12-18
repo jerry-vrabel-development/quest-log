@@ -1,6 +1,7 @@
 // The yearly archive (design note 0002): months older than the 12 kept in detail are copied into one
 // file per year, on the device and (with sync) sealed in the cloud. Only once every copy checks out
 // does the month leave the log, kept as a rollup with its check-in XP sealed.
+import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const CODE = "a".repeat(43);
@@ -192,4 +193,36 @@ test("a month marked archived but missing from the archive is archived again bef
   await device(page, { sync: false, archived: ["2025-01"] });
   await expect.poll(() => trimmed(page)).toBe(true);
   expect(await localArchive(page, 2025)).toContain(NAME);
+});
+
+/** Clicks a Settings button (by id: two are labelled "Export") and returns the downloaded file's text. */
+async function downloadText(page: Page, id: string): Promise<string> {
+  const [file] = await Promise.all([page.waitForEvent("download"), page.locator(id).click()]);
+  return readFileSync(await file.path(), "utf8");
+}
+
+test("after trimming, the history spreadsheet and the backup still hold the old month", async ({ page, browser }) => {
+  await device(page, { sync: false });
+  await expect.poll(() => trimmed(page)).toBe(true);
+  await page.getByRole("button", { name: "Settings" }).click();
+  expect(await downloadText(page, "#historyBtn")).toContain(NAME);
+  const backup = await downloadText(page, "#exportBtn");
+  expect(backup).toContain('"archiveFiles"');
+  expect(backup).toContain(NAME);
+
+  // A new device without sync, restored from that backup, has the archive too.
+  const other = await (await browser.newContext({ serviceWorkers: "block" })).newPage();
+  await other.addInitScript(() => {
+    localStorage.setItem("quest-log-splash", "0");
+    localStorage.setItem("quest-log-welcome", "0");
+  });
+  other.on("dialog", (d) => void d.accept());
+  await other.goto("/");
+  await other.getByRole("button", { name: "Settings" }).click();
+  await other
+    .locator("#importFile")
+    .setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(backup) });
+  await expect(other.locator("#restoreMsg")).toContainText("Backup loaded");
+  await expect.poll(() => localArchive(other, 2025)).toContain(NAME);
+  expect(await downloadText(other, "#historyBtn")).toContain(NAME);
 });

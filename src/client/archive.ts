@@ -148,3 +148,30 @@ export function initArchive(): void {
   });
   void archiveSoon();
 }
+
+/**
+ * Every archived year's file, for downloads and backups: this device's copy, or with sync the
+ * cloud's. `missing` lists years neither could provide.
+ */
+export async function readArchives(): Promise<{ files: ArchiveFile[]; missing: number[] }> {
+  const years = [...new Set((S.archived ?? []).map((m) => Number(m.slice(0, 4))))].sort();
+  const code = SYNC.code;
+  const key = code ? await vaultKey(code) : null;
+  const files: ArchiveFile[] = [];
+  const missing: number[] = [];
+  for (const year of years) {
+    let file = await readLocal(year);
+    if (!file && key) file = await readRemote(key, year).catch(() => null);
+    if (file) files.push(file);
+    else missing.push(year);
+  }
+  return { files, missing };
+}
+
+/** Keeps archives restored from a backup on this device, merged with any already here. */
+export async function keepArchives(files: ArchiveFile[]): Promise<void> {
+  for (const f of files) {
+    const merged = mergeArchives(await readLocal(f.year), f) ?? f;
+    await saveMedia(archiveId(f.year), new Blob([JSON.stringify(merged)], { type: TYPE }));
+  }
+}

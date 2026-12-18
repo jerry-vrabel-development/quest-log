@@ -264,4 +264,4 @@ npm run types                               # regenerate worker-configuration.d.
 - Reminders: a quest with no time set reminds at 9:00 AM. Each occurrence fires once, and reminders stop 6 hours after the due time.
 - Repeating quests roll forward when completed or missed, so skipped days don't pile up as overdue.
 - Calendar export (.ics) and the JSON backup work with or without sync.
-- Settings → History downloads everything the app holds as a spreadsheet (CSV, oldest first) and says what's kept in detail and where older months went. Cells that would run as formulas are written as text.
+- Settings → History downloads everything the app holds as a spreadsheet (CSV, oldest first), the yearly archive included, and says what's kept in detail and where older months went. Back up → Export saves the state plus each year's archive in one file, and Restore puts the archive back on the device, so old months survive a move without sync. Cells that would run as formulas are written as text.

@@ -1,5 +1,6 @@
 // Shared data shapes for the app, the MCP server and the reminder cron.
 import type { Extras } from "./checkin";
+import type { Rollups } from "./rollup";
 
 export const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"] as const;
 export type Repeat = (typeof REPEATS)[number];
@@ -137,6 +138,8 @@ export interface State {
   momentInvite?: { day: string; dismissed: boolean };
   profile?: Profile;
   updatedAt?: number;
+  /** Finished months rolled up from the log (design note 0002), keyed "YYYY-MM". */
+  rollups?: Rollups;
 }
 
 /** "Today" and "now" for a rule that records something. */

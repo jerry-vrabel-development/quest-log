@@ -8,6 +8,7 @@
 import { addDays, formatYmd, localYmd, parseYmd } from "./dates";
 import { KEEP_INV, KEEP_LOG } from "./rules";
 import { moodDays } from "./stats";
+import { badgeEvents, dayTotals } from "./rollup";
 import { runs } from "./streaks";
 import type { State } from "./types";
 
@@ -64,15 +65,16 @@ export function summaryRange(period: CalendarPeriod, today: string, back = 0): D
 /** What happened in a range. `tz` is the user's time zone; leave it out on their own device. */
 export function summarize(S: State, { start, end }: DateRange, tz?: string): Summary {
   const within = (day: string) => day >= start && day <= end;
-  const log = S.log.filter((e) => within(e.day));
-  const quests = log.filter((e) => e.t === "quest");
+  // Rolled-up months and the log together (design note 0002): the same numbers either way.
+  const totals = [...dayTotals(S)].filter(([day]) => within(day));
+  const badges = badgeEvents(S).filter((b) => within(b.day));
 
   const byArea = new Map<string, number>();
   const byDay = new Map<string, number>();
-  for (const e of quests) {
-    const area = e.g || "Other";
-    byArea.set(area, (byArea.get(area) ?? 0) + 1);
-    byDay.set(e.day, (byDay.get(e.day) ?? 0) + 1);
+  for (const [day, t] of totals) {
+    for (const [area, n] of Object.entries(t.areas))
+      byArea.set(area || "Other", (byArea.get(area || "Other") ?? 0) + n);
+    if (t.quests) byDay.set(day, t.quests);
   }
   const busiest = [...byDay].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
@@ -85,15 +87,15 @@ export function summarize(S: State, { start, end }: DateRange, tz?: string): Sum
   const notes = (S.notes ?? []).filter((n) => within(n.day)).sort((a, b) => a.at - b.at);
 
   const out = {
-    quests: quests.length,
-    xp: log.reduce((sum, e) => sum + (e.xp ?? 0), 0),
+    quests: totals.reduce((sum, [, t]) => sum + t.quests, 0),
+    xp: totals.reduce((sum, [, t]) => sum + t.xp, 0),
     loot: lootKnown ? lootDays.filter(within).length : null,
-    badges: log.filter((e) => e.t === "badge").map((e) => e.name),
+    badges: badges.map((b) => b.name),
     areas: [...byArea].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
     busiest: byDay.size > 1 ? { day: busiest[0], quests: busiest[1] } : null,
     // Every run of active days after the first one began with coming back. `days` keeps only the
     // latest 120, so days the log saw XP earned on fill in the rest of a year.
-    comebacks: runs([...S.days, ...S.log.filter((e) => e.xp).map((e) => e.day)])
+    comebacks: runs([...S.days, ...[...dayTotals(S)].filter(([, t]) => t.xp).map(([day]) => day)])
       .slice(1)
       .filter((r) => within(r.start)).length,
     mood:
@@ -108,7 +110,7 @@ export function summarize(S: State, { start, end }: DateRange, tz?: string): Sum
       : null,
     notes: notes.map((n) => n.text),
   };
-  return { ...out, empty: !log.length && !out.loot && !out.mood && !out.notes.length };
+  return { ...out, empty: !totals.length && !badges.length && !out.loot && !out.mood && !out.notes.length };
 }
 
 /**
@@ -116,7 +118,7 @@ export function summarize(S: State, { start, end }: DateRange, tz?: string): Sum
  * starts where the log does: counting quests from any earlier day would leave some out.
  */
 export function recordStart(S: State, today: string): string {
-  const days = S.log.map((e) => e.day);
+  const days = [...dayTotals(S).keys(), ...badgeEvents(S).map((b) => b.day)];
   if (S.log.length < KEEP_LOG) days.push(...S.moods.map((m) => m.day), ...(S.notes ?? []).map((n) => n.day));
   return days.reduce((a, b) => (b < a ? b : a), today);
 }
@@ -146,4 +148,6 @@ export function summaryFor(
 
 /** Whether anything in the record happened before this day. */
 export const hasEarlier = (S: State, day: string): boolean =>
-  S.log.some((e) => e.day < day) || S.moods.some((m) => m.day < day) || (S.notes ?? []).some((n) => n.day < day);
+  [...dayTotals(S).keys()].some((d) => d < day) ||
+  S.moods.some((m) => m.day < day) ||
+  (S.notes ?? []).some((n) => n.day < day);

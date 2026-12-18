@@ -3,7 +3,7 @@ import { cleanExtras, describeExtras } from "../../src/core/checkin";
 import { editMood } from "../../src/core/moods";
 import { splitState } from "../../src/core/privacy";
 import { recordMood } from "../../src/core/rules";
-import { MAX_TAGS, TAG_MAX, cleanTags, removeTag, renameTag, tagList } from "../../src/core/tags";
+import { MAX_TAGS, TAG_MAX, cleanTags, removeTag, renameTag, tagList, tagPatterns } from "../../src/core/tags";
 import type { State } from "../../src/core/types";
 import { emptyState } from "../helpers/fixtures";
 
@@ -96,5 +96,55 @@ describe("tags on a check-in", () => {
     const { shared, secret } = splitState(withTags(["drank too much"]));
     expect(JSON.stringify(shared)).not.toContain("drank");
     expect(JSON.stringify(secret)).toContain("drank");
+  });
+});
+
+describe("tagPatterns (#19 part 2)", () => {
+  /** One check-in per [mood, tags]. */
+  function checkins(...list: [v: number, tags: string[]][]): State {
+    const S = emptyState();
+    list.forEach(([v, tags], i) => recordMood(S, v, "", { today: day, now: i + 1 }, { tags }));
+    return S;
+  }
+  const three = (v: number, tags: string[]) =>
+    [
+      [v, tags],
+      [v, tags],
+      [v, tags],
+    ] as [number, string[]][];
+
+  it("counts harder check-ins at 4 or below and better ones at 7 or above; 5 and 6 count for neither", () => {
+    const S = checkins(...three(4, ["pain"]), ...three(7, ["outside"]), ...three(5, ["alone"]), ...three(6, ["alone"]));
+    expect(tagPatterns(S)).toEqual({ harder: [["pain", 3]], better: [["outside", 3]] });
+  });
+
+  it("shows a tag only once it has come up 3 times on that side", () => {
+    const S = checkins([2, ["pain"]], [3, ["pain"]], [8, ["outside"]], [9, ["outside"]], [7, ["pain"]]);
+    expect(tagPatterns(S)).toEqual({ harder: [], better: [] });
+    recordMood(S, 1, "", { today: day, now: 99 }, { tags: ["Pain"] });
+    expect(tagPatterns(S).harder).toEqual([["pain", 3]]);
+  });
+
+  it("matches tags whatever their case, in the spelling used most", () => {
+    const S = checkins([3, ["Alone"]], [2, ["alone"]], [4, ["alone"]], [8, ["alone"]]);
+    expect(tagPatterns(S).harder).toEqual([["alone", 3]]);
+  });
+
+  it("lists the most frequent first, then by name, and keeps the list short", () => {
+    const tags = ["f", "e", "d", "c", "b", "a"];
+    const S = checkins(...three(3, tags), [3, ["d"]], [3, ["d"]], [2, ["b"]]);
+    expect(tagPatterns(S).harder).toEqual([
+      ["d", 5],
+      ["b", 4],
+      ["a", 3],
+      ["c", 3],
+      ["e", 3],
+    ]);
+  });
+
+  it("is empty with no tags at all, and a tag can show on both sides", () => {
+    expect(tagPatterns(emptyState())).toEqual({ harder: [], better: [] });
+    const S = checkins(...three(3, ["with people"]), ...three(8, ["with people"]));
+    expect(tagPatterns(S)).toEqual({ harder: [["with people", 3]], better: [["with people", 3]] });
   });
 });

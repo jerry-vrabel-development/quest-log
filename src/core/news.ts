@@ -15,7 +15,7 @@ export const NEWS: readonly News[] = [
   {
     id: "2026-12-tags",
     title: "New: tags on your check-ins.",
-    body: 'Tap a few words for what came with the day, like "went for a walk" or "pain". Rename or remove them in Settings.',
+    body: 'Tap a few words for what came with the day, like "went for a walk" or "pain". Journey shows which ones come up on your harder and better days. Rename or remove them in Settings.',
   },
   {
     id: "2026-12-recap",

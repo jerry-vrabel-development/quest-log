@@ -14,7 +14,7 @@ import {
   type QuestInput,
 } from "../../core/quests";
 import { XP_VALUES, completeQuest, level, moodLabel, queueReward, recordMood, streak } from "../../core/rules";
-import { splitWins } from "../../core/report";
+import { winsIn } from "../../core/rollup";
 import { MAX_TAGS, TAG_MAX, cleanTags } from "../../core/tags";
 import { upgradeState } from "../../core/state";
 import { SUMMARY_PERIODS, summaryFor, type SummaryPeriod } from "../../core/summary";
@@ -324,7 +324,7 @@ function periodSummary(S: State, t: string, tz: string, a: Args): string {
 
   const { range, since, summary: s } = summaryFor(S, { period, today: t, back, tz });
   const { start, end } = range;
-  const { wins, routines } = splitWins(S, start, end);
+  const { wins, routines } = winsIn(S, start, end);
   const dates = start === end ? start : `${start} to ${end}`;
   const about = [...(back ? [] : ["so far"]), ...(since ? [`the record starts ${since}`] : [])].join("; ");
   const lines = [`Today is ${t}. ${PERIOD_TITLE[period]} ${dates}${about ? ` (${about})` : ""}:`];

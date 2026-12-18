@@ -1,6 +1,7 @@
 /** Creating, migrating and normalizing the saved state. */
 import { addDays, localYmd } from "./dates";
 import { restoreDropped } from "./restore";
+import { cleanRollups } from "./rollup";
 import { DEFAULT_XP } from "./rules";
 import { REPEATS, type LogEvent, type Quest, type Repeat, type State } from "./types";
 
@@ -115,6 +116,7 @@ export function upgradeState(input: unknown): State {
     theme: S.theme || "",
     nextId: Math.max(S.nextId || 1, ...quests.map((q) => q.id + 1)),
   });
+  if (S.rollups !== undefined) out.rollups = cleanRollups(S.rollups);
   out.log = restoreDropped(out);
   return out;
 }

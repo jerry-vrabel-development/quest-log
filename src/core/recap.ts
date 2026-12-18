@@ -5,7 +5,7 @@
  * opening a treat shouldn't be met with their lowest number. The Year summary still has it.
  */
 import { localYmd } from "./dates";
-import { splitWins } from "./report";
+import { dayTotals, questDays, winsIn } from "./rollup";
 import { summaryFor } from "./summary";
 import { RARITIES, type LootItem, type Moment, type State } from "./types";
 
@@ -43,20 +43,23 @@ export function recapYear(S: State, today: string): number | null {
 
 /** Whether any quest was done in a year. */
 export const hasYear = (S: State, year: number): boolean =>
-  S.log.some((e) => e.t === "quest" && e.day.startsWith(`${String(year)}-`));
+  [...dayTotals(S)].some(([day, t]) => t.quests > 0 && day.startsWith(`${String(year)}-`));
 
 export function buildRecap(S: State, year: number, today: string, tz?: string): Recap {
   const back = Number(today.slice(0, 4)) - year;
   const { range, since, summary } = summaryFor(S, { period: "year", today, back, tz });
   const within = (day: string) => day >= range.start && day <= range.end;
-  const { done, wins } = splitWins(S, range.start, range.end);
+  // Rolled-up months (design note 0002) and the log alike.
+  const { wins } = winsIn(S, range.start, range.end);
 
   const byArea = new Map<string, string>();
   for (const e of wins) if (!byArea.has(e.g)) byArea.set(e.g, e.name);
 
   const { busiest } = summary;
-  const names = done
-    .filter((e) => e.day === busiest?.day)
+  // Newest first, like the log, so quests with the same XP keep the order they had there.
+  const names = (busiest ? (questDays(S).get(busiest.day)?.items ?? []) : [])
+    .slice()
+    .reverse()
     .sort((a, b) => b.xp - a.xp)
     .slice(0, NAMES_SHOWN)
     .map((e) => e.name);
@@ -70,7 +73,7 @@ export function buildRecap(S: State, year: number, today: string, tz?: string): 
     since,
     quests: summary.quests,
     xp: summary.xp,
-    activeDays: new Set(S.log.filter((e) => e.xp && within(e.day)).map((e) => e.day)).size,
+    activeDays: [...dayTotals(S)].filter(([day, t]) => t.xp && within(day)).length,
     areas: summary.areas.slice(0, AREAS_SHOWN),
     busiest: busiest && { ...busiest, names },
     wins: [...byArea.values()].slice(0, WINS_SHOWN),

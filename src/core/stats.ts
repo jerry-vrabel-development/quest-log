@@ -1,6 +1,7 @@
 /** Stats derived from the activity log, and the badges they unlock. */
 import { MOOD_LOW, bestStreak, level, logEvent, streak } from "./rules";
 import { countComebacks } from "./streaks";
+import { dayTotals } from "./rollup";
 import type { Mood, State, When } from "./types";
 
 export interface Stats {
@@ -95,21 +96,27 @@ export function moodDays(moods: Mood[]): Partial<Record<string, MoodDay>> {
 const bump = (obj: Record<string, number>, key: string, by = 1) => (obj[key] = (obj[key] || 0) + by);
 
 export function computeStats(S: State, today: string): Stats {
-  const quests = S.log.filter((e) => e.t === "quest");
   const byCat: Record<string, number> = {};
   const xpByDay: Record<string, number> = {};
   const countByDay: Record<string, number> = {};
-  for (const e of quests) {
-    bump(byCat, e.g || "Other");
-    bump(countByDay, e.day);
-  }
-  for (const e of S.log) if (e.xp) bump(xpByDay, e.day, e.xp);
   const moods = moodByDay(S.moods);
+  let quests = 0;
+  let freezes = 0;
+  let lowDayWins = 0;
+  // Rolled-up months and the log together (design note 0002): the same numbers either way.
+  for (const [day, t] of dayTotals(S)) {
+    quests += t.quests;
+    freezes += t.freezes;
+    if (t.quests) countByDay[day] = t.quests;
+    if (t.xp) xpByDay[day] = t.xp;
+    for (const [area, n] of Object.entries(t.areas)) bump(byCat, area || "Other", n);
+    if ((moods[day]?.v ?? Infinity) <= MOOD_LOW) lowDayWins += t.quests;
+  }
   return {
-    quests: quests.length,
-    freezes: S.log.filter((e) => e.t === "freeze").length,
+    quests,
+    freezes,
     moodDays: Object.keys(moods).length,
-    lowDayWins: quests.filter((e) => (moods[e.day]?.v ?? Infinity) <= MOOD_LOW).length,
+    lowDayWins,
     byCat,
     xpByDay,
     countByDay,

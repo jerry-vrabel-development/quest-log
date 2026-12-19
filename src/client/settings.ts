@@ -9,7 +9,7 @@ import type { State } from "../core/types";
 import { $, download, el, fmtClock } from "./dom";
 import { updateNotifUI } from "./reminders";
 import { render } from "./render";
-import { S, reset, save, setState, today } from "./store";
+import { S, prefs, reset, save, setState, today } from "./store";
 import { setSplashOn, splashOn } from "./session";
 import { setSoundOn, soundOn } from "./sound";
 import { ROOM_WARN_PERCENT } from "../core/room";
@@ -30,10 +30,15 @@ const unread = (missing: number[]) =>
     ` The archive for ${missing.join(" and ")} couldn't be read here, so it isn't in this file. Try again with sync on.`
   : "";
 
+/** Where the day of the last backup on this device is kept (for the backup reminder). */
+export const LAST_BACKUP_KEY = "last-backup";
+
 /** The backup file: the state, plus the yearly archive, so old months travel with it. */
-async function exportBackup(): Promise<void> {
+export async function exportBackup(): Promise<void> {
   const { files, missing } = await readArchives();
   download(JSON.stringify(withArchives(S, files), null, 2), `quest-log-backup-${today()}.json`, "application/json");
+  prefs.set(LAST_BACKUP_KEY, today());
+  document.dispatchEvent(new Event("backup-saved"));
   tell("#backupMsg", `Backup saved.${unread(missing)}`);
 }
 

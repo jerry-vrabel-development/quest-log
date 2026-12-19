@@ -24,6 +24,7 @@ import { initShare } from "./share";
 import { initSync, pullState } from "./sync";
 import { initWelcome } from "./welcome";
 import { initNews } from "./news";
+import { initBackupNudge } from "./backupNudge";
 
 const REMINDER_POLL_MS = 30_000;
 
@@ -47,6 +48,7 @@ initMoments();
 initSessionSounds();
 initWelcome();
 initNews(isFirstRun());
+initBackupNudge();
 // Moment files (photos, audio) live in IndexedDB; once we know which are on this device, refresh the view.
 // Saved files are listed in the background; mark the page when that's done (tests wait on it).
 void loadMediaIndex().then(() => {

@@ -1,5 +1,7 @@
 /** Settings dialog: theme, calendar export, backup / restore, reset. */
+import { keepArchives, readArchives } from "./archive";
 import { DEMO, resetDemo } from "./demo";
+import { splitBackup, withArchives } from "../core/archive";
 import { historyCsv, logRoom } from "../core/history";
 import { buildIcs } from "../core/ics";
 import { removeTag, renameTag, tagList } from "../core/tags";
@@ -11,7 +13,7 @@ import { S, reset, save, setState, today } from "./store";
 import { setSplashOn, splashOn } from "./session";
 import { setSoundOn, soundOn } from "./sound";
 import { ROOM_WARN_PERCENT } from "../core/room";
-import { pushState } from "./sync";
+import { SYNC, pushState } from "./sync";
 import { clearTold, tell } from "./toast";
 
 const THEMES: readonly State["theme"][] = ["", "light", "dark"];
@@ -23,16 +25,37 @@ export function applyTheme(): void {
   $<HTMLSelectElement>("#themeSel").value = S.theme;
 }
 
+const unread = (missing: number[]) =>
+  missing.length ?
+    ` The archive for ${missing.join(" and ")} couldn't be read here, so it isn't in this file. Try again with sync on.`
+  : "";
+
+/** The backup file: the state, plus the yearly archive, so old months travel with it. */
+async function exportBackup(): Promise<void> {
+  const { files, missing } = await readArchives();
+  download(JSON.stringify(withArchives(S, files), null, 2), `quest-log-backup-${today()}.json`, "application/json");
+  tell("#backupMsg", `Backup saved.${unread(missing)}`);
+}
+
+/** Everything as a spreadsheet, archived months included. */
+async function downloadHistory(): Promise<void> {
+  const { files, missing } = await readArchives();
+  const archived = files.flatMap((f) => Object.values(f.months).flat());
+  download(historyCsv(S, fmtClock, archived), `quest-log-history-${today()}.csv`, "text/csv;charset=utf-8");
+  tell("#historyMsg", `History saved.${unread(missing)}`);
+}
+
 async function restore(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
   try {
-    const data: unknown = JSON.parse(await file.text());
+    const { state: data, archives } = splitBackup(JSON.parse(await file.text()));
     if (!data || typeof data !== "object" || !Array.isArray((data as { quests?: unknown }).quests)) {
       throw new Error("not a Quest Log backup");
     }
     if (!confirm("Replace your current quests, XP and loot with this backup?")) return;
+    await keepArchives(archives); // old months first, so nothing points at an archive that isn't here
     setState(data);
     save();
     void pushState(true);
@@ -90,15 +113,20 @@ function showTags(): void {
   );
 }
 
-/** How full the log is (history and storage roadmap): honest about what happens when it fills. */
+/** What's kept in detail, where older months went, and (near the cap) what happens when it fills. */
 function showHistoryRoom(): void {
   const { used, max, percent } = logRoom(S);
   const n = (x: number) => x.toLocaleString("en-US");
-  const line = `Your log holds ${n(used)} of ${n(max)} entries.`;
-  $("#historyRoom").textContent =
-    percent >= ROOM_WARN_PERCENT ?
-      `${line} When it's full, the oldest entries drop off. Download your history to keep them.`
-    : line;
+  const parts = [`Full detail: the last 12 months, ${n(used)} ${used === 1 ? "entry" : "entries"}.`];
+  if (S.archived?.length)
+    parts.push(
+      SYNC.code ?
+        "Older months are in your yearly archive, on this device and encrypted in the cloud."
+      : "Older months are in your yearly archive on this device only. Download your history to keep a copy elsewhere.",
+    );
+  if (percent >= ROOM_WARN_PERCENT)
+    parts.push(`When the log reaches ${n(max)} entries, the oldest drop off. Download your history to keep them.`);
+  $("#historyRoom").textContent = parts.join(" ");
 }
 
 export function initSettings(): void {
@@ -133,10 +161,8 @@ export function initSettings(): void {
     }
     download(buildIcs(qs), "quest-log.ics", "text/calendar");
   };
-  $("#exportBtn").onclick = () =>
-    download(JSON.stringify(S, null, 2), `quest-log-backup-${today()}.json`, "application/json");
-  $("#historyBtn").onclick = () =>
-    download(historyCsv(S, fmtClock), `quest-log-history-${today()}.csv`, "text/csv;charset=utf-8");
+  $("#exportBtn").onclick = () => void exportBackup();
+  $("#historyBtn").onclick = () => void downloadHistory();
   $("#importBtn").onclick = () => {
     $<HTMLInputElement>("#importFile").click();
   };

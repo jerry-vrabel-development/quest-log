@@ -89,3 +89,19 @@ export function archivableMonths(S: Pick<State, "log" | "archived">, today: stri
 /** A month's entries as the log holds them now. */
 export const monthEntries = (S: Pick<State, "log">, month: string): LogEvent[] =>
   S.log.filter((e) => monthOf(e.day) === month);
+
+/** A backup file: the state, plus each year's archive, so old months travel with it (sync or not). */
+export const withArchives = <T extends object>(S: T, archives: ArchiveFile[]): T & { archiveFiles?: ArchiveFile[] } =>
+  archives.length ? { ...S, archiveFiles: archives } : S;
+
+/** Takes a backup apart: the state to restore, and the valid archives it carried (none in older backups). */
+export function splitBackup(data: unknown): { state: unknown; archives: ArchiveFile[] } {
+  if (typeof data !== "object" || data === null) return { state: data, archives: [] };
+  const { archiveFiles, ...state } = data as { archiveFiles?: unknown };
+  const archives = (Array.isArray(archiveFiles) ? archiveFiles : []).flatMap((f) => {
+    const year = typeof f === "object" && f !== null ? (f as { year?: unknown }).year : undefined;
+    const parsed = typeof year === "number" ? parseArchive(JSON.stringify(f), year) : null;
+    return parsed ? [parsed] : [];
+  });
+  return { state, archives };
+}

@@ -2,7 +2,8 @@
  * The yearly archive on this device (design note 0002). Months older than the ones kept in detail
  * are copied into one file per year: in IndexedDB next to moment files, and with sync, sealed with
  * the vault key and stored in the cloud like them. A month counts as archived only once every copy
- * has been read back and holds all its entries. This only copies: nothing leaves the log here.
+ * has been read back and holds all its entries. Then, and only then, the month leaves the log
+ * (compactMonth): kept as a rollup, with its check-in XP sealed.
  */
 import {
   addMonth,
@@ -15,8 +16,10 @@ import {
   parseArchive,
   type ArchiveFile,
 } from "../core/archive";
+import { compactMonth, detailStart, monthOf } from "../core/rollup";
 import { seal, unseal, vaultKey } from "../core/vault";
 import { getMedia, saveMedia } from "./media";
+import { render } from "./render";
 import { S, save, today } from "./store";
 import { SYNC, apiFetch, onSynced } from "./sync";
 
@@ -85,15 +88,43 @@ async function pass(): Promise<void> {
   const key = code ? await vaultKey(code) : null;
   if (key) await backfill(key);
   const months = archivableMonths(S, today());
-  if (!months.length) return;
   const done: string[] = [];
   for (const month of months) {
     if (!(await archiveMonth(month, key))) break; // try again on the next pass
     done.push(month);
   }
-  if (!done.length || code !== SYNC.code) return;
-  S.archived = cleanArchived([...(S.archived ?? []), ...done]);
+  if (code !== SYNC.code) return; // sync was turned on or off meanwhile: try again next time
+  if (done.length) {
+    S.archived = cleanArchived([...(S.archived ?? []), ...done]);
+    save();
+  }
+  await trim(key);
+}
+
+/**
+ * Takes archived months out of the log. Every copy is checked against the entries as they are now
+ * (a check-in may have been edited since it was archived); a copy that's behind is archived again
+ * first. Any failure stops here and leaves the log as it is.
+ */
+async function trim(key: CryptoKey | null): Promise<void> {
+  const t = today();
+  const cutoff = detailStart(t);
+  const months = (S.archived ?? []).filter((m) => m < cutoff && S.log.some((e) => monthOf(e.day) === m));
+  const code = SYNC.code;
+  let next = S;
+  for (const month of months) {
+    const year = Number(month.slice(0, 4));
+    const entries = monthEntries(S, month);
+    const current =
+      hasMonth(await readLocal(year), month, entries) &&
+      (!key || hasMonth(await readRemote(key, year), month, entries));
+    if (!current && !(await archiveMonth(month, key))) break;
+    next = compactMonth(next, month, t);
+  }
+  if (next === S || code !== SYNC.code) return;
+  Object.assign(S, { rollups: next.rollups, checkinXp: next.checkinXp, log: next.log });
   save();
+  render();
 }
 
 let running: Promise<void> | null = null;
@@ -116,4 +147,31 @@ export function initArchive(): void {
     if (!document.hidden) void archiveSoon();
   });
   void archiveSoon();
+}
+
+/**
+ * Every archived year's file, for downloads and backups: this device's copy, or with sync the
+ * cloud's. `missing` lists years neither could provide.
+ */
+export async function readArchives(): Promise<{ files: ArchiveFile[]; missing: number[] }> {
+  const years = [...new Set((S.archived ?? []).map((m) => Number(m.slice(0, 4))))].sort();
+  const code = SYNC.code;
+  const key = code ? await vaultKey(code) : null;
+  const files: ArchiveFile[] = [];
+  const missing: number[] = [];
+  for (const year of years) {
+    let file = await readLocal(year);
+    if (!file && key) file = await readRemote(key, year).catch(() => null);
+    if (file) files.push(file);
+    else missing.push(year);
+  }
+  return { files, missing };
+}
+
+/** Keeps archives restored from a backup on this device, merged with any already here. */
+export async function keepArchives(files: ArchiveFile[]): Promise<void> {
+  for (const f of files) {
+    const merged = mergeArchives(await readLocal(f.year), f) ?? f;
+    await saveMedia(archiveId(f.year), new Blob([JSON.stringify(merged)], { type: TYPE }));
+  }
 }

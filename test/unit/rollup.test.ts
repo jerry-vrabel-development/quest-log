@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { WINS_PER_MONTH, cleanRollups, dayTotals, rollableMonths, rollupMonth, winsIn } from "../../src/core/rollup";
+import {
+  WINS_PER_MONTH,
+  checkinXpOf,
+  cleanRollups,
+  compactMonth,
+  dayTotals,
+  rollableMonths,
+  rollupMonth,
+  winsIn,
+} from "../../src/core/rollup";
 import { buildRecap, hasYear } from "../../src/core/recap";
 import { candidates } from "../../src/core/memories";
 import { upgradeState } from "../../src/core/state";
@@ -56,6 +65,7 @@ function record(): State {
 function rolled(S: State, months: string[]): State {
   const out = structuredClone(S);
   out.rollups = Object.fromEntries(months.map((m) => [m, rollupMonth(S, m, TODAY)]));
+  out.checkinXp = Object.assign({}, ...months.map((m) => checkinXpOf(S.log, m))) as Record<string, number>;
   out.log = out.log.filter((e) => !months.includes(e.day.slice(0, 7)));
   return out;
 }
@@ -69,14 +79,14 @@ describe("rollupMonth", () => {
   it("keeps each day's XP, quests, freezes and areas, and the month's badges", () => {
     const r = rollupMonth(record(), "2026-10", TODAY);
     expect(r.days["2026-10-03"]).toEqual({
-      xp: 10 + 11 + 5 + 5 + 15 + 5 + 5 + 5,
+      xp: 10 + 11 + 5 + 5 + 15 + 5,
       quests: 5,
       freezes: 1,
       questXp: 10 + 11 + 5 + 5 + 15,
       areas: { "": 1, Home: 2, Health: 2 },
     });
     expect(r.days["2026-10-17"]).toEqual({
-      xp: 12 + 5 + 5,
+      xp: 12 + 5,
       quests: 2,
       questXp: 12 + 5,
       freezes: 0,
@@ -222,5 +232,44 @@ describe("the recap, win lists and memories read rollups too (4b)", () => {
         .map((m) => m.id);
     expect(mood(rolled(S, months))).toEqual(mood(S));
     expect(mood(S)).toHaveLength(1);
+  });
+});
+
+describe("check-in XP stays sealed (PR 6)", () => {
+  it("a rollup's day holds no check-in XP, and no day that only had a check-in", () => {
+    const S = record();
+    S.log.push({ t: "mood", at: at("2026-10-20"), day: "2026-10-20", v: 6, s: 10, note: "", xp: 5 });
+    const r = rollupMonth(S, "2026-10", TODAY);
+    expect(Object.keys(r.days)).toEqual(["2026-10-03", "2026-10-17"]);
+    expect(JSON.stringify(r)).not.toContain("2026-10-20");
+    expect(checkinXpOf(S.log, "2026-10")).toEqual({ "2026-10-03": 10, "2026-10-17": 5, "2026-10-20": 5 });
+  });
+
+  it("is added back on the device, so the numbers stay the same", () => {
+    const S = record();
+    const R = rolled(S, ["2026-10"]);
+    expect(dayTotals(R).get("2026-10-03")?.xp).toBe(dayTotals(S).get("2026-10-03")?.xp);
+  });
+});
+
+describe("compactMonth (PR 6)", () => {
+  const archived = (S: State, months: string[]) => ({ ...structuredClone(S), archived: months });
+
+  it("only trims a month that's archived and older than the 12 kept in detail", () => {
+    expect(() => compactMonth(record(), "2026-10", TODAY)).toThrow(/archived/);
+    expect(() => compactMonth(archived(record(), ["2027-02"]), "2027-02", TODAY)).toThrow(/detail/);
+  });
+
+  it("takes the month's entries out of the log, keeping its rollup and sealed check-in XP", () => {
+    const S = archived(record(), ["2025-12"]);
+    S.log.push({ t: "quest", at: at("2025-12-24"), day: "2025-12-24", id: 7, name: "Old", g: "", xp: 10 });
+    S.log.push({ t: "mood", at: at("2025-12-24", 8), day: "2025-12-24", v: 6, s: 10, note: "", xp: 5 });
+    const before = computeStats(S, TODAY);
+    const C = compactMonth(S, "2025-12", TODAY);
+    expect(C.log.some((e) => e.day.startsWith("2025-12"))).toBe(false);
+    expect(C.rollups?.["2025-12"]?.days["2025-12-24"]).toMatchObject({ xp: 10, quests: 1 });
+    expect(C.checkinXp).toEqual({ "2025-12-24": 5 });
+    expect(computeStats(C, TODAY)).toEqual(before);
+    expect(compactMonth(C, "2025-12", TODAY)).toEqual(C); // nothing left to trim: the same
   });
 });

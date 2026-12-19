@@ -18,7 +18,11 @@ export const MOOD_LOW = 4;
 /** Guaranteed drop after this many dry completions. */
 export const PITY_AFTER = 3;
 const KEEP_DAYS = 120;
-export const KEEP_LOG = 3000;
+/**
+ * A far-off safety cap. Entries normally leave the log by time instead: once a month is older than
+ * the 12 kept in detail and safely archived, it's kept as a rollup (design note 0002).
+ */
+export const KEEP_LOG = 20_000;
 export const KEEP_INV = 300;
 
 /** 1-10 scale. The ends are bookends: you can always go lower, and 10 is mostly theoretical. */

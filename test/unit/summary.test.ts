@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KEEP_LOG } from "../../src/core/rules";
 import { hasEarlier, recordStart, summarize, summaryFor, summaryRange } from "../../src/core/summary";
 import type { LogEvent, LootItem, Mood } from "../../src/core/types";
 import { emptyState } from "../helpers/fixtures";
@@ -193,7 +194,7 @@ describe("a year, and all time", () => {
   });
 
   it("once the log is full, the record starts where the log does", () => {
-    const log = Array.from({ length: 3000 }, () => done("2026-11-05"));
+    const log = Array.from({ length: KEEP_LOG }, () => done("2026-11-05"));
     const moods = [mood("2026-10-18", 5)];
     expect(recordStart(emptyState({ log, moods }), today)).toBe("2026-11-05");
     expect(recordStart(emptyState({ log: log.slice(1), moods }), today)).toBe("2026-10-18");

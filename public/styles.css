@@ -2284,3 +2284,44 @@ a.moment-link-card:focus-visible {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* The medicine log (design note 0003). */
+dialog .set-check,
+#medDialog .med-kind label {
+  flex-direction: row;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+dialog .set-check input,
+#medDialog .med-kind input {
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.set-check {
+  margin-top: 6px;
+}
+.med-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.med-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.med-schedule[hidden] {
+  display: none;
+}
+.med-list[hidden] {
+  display: none;
+}
+.med-stopped {
+  color: var(--muted);
+}

@@ -3,12 +3,13 @@
  *
  * Private (encrypted on the device with the sync-code key, src/core/vault.ts): check-ins (mood,
  * extras, notes, pictures), notes from past you, moments (captions, titles, links), which
- * memories were shown, and the profile (name, chosen areas). The server stores these as one opaque `vault` string it can't read.
+ * memories were shown, the profile (name, chosen areas), and the medicine log. The server stores these as one opaque `vault` string it can't read.
  *
  * Shared (readable by the server): quests, XP, loot, badges, streak days. Push reminders and the
  * Claude connector need them. A check-in Claude logs is readable on the server only until the
  * device next syncs; the device then folds it into the sealed part.
  */
+import type { MedLog } from "./medicine";
 import type { LogEvent, Moment, Mood, Profile, State } from "./types";
 
 type MoodEvent = Extract<LogEvent, { t: "mood" }>;
@@ -27,6 +28,8 @@ export interface PrivateBundle {
   profile?: Profile;
   /** Check-in XP by day for rolled-up months (design note 0002). */
   checkinXp?: Record<string, number>;
+  /** The medicine log (design note 0003). */
+  meds?: MedLog;
 }
 
 /** A state as the server holds it: the shared part, plus the sealed private part. */
@@ -45,6 +48,7 @@ export function splitState(S: State): { shared: SharedState; secret: PrivateBund
     memSeen: S.memSeen ?? [],
     ...(S.profile ? { profile: S.profile } : {}),
     ...(S.checkinXp ? { checkinXp: S.checkinXp } : {}),
+    ...(S.meds ? { meds: S.meds } : {}),
   };
   const shared: SharedState = {
     ...S,
@@ -57,6 +61,7 @@ export function splitState(S: State): { shared: SharedState; secret: PrivateBund
   delete shared.vault;
   delete shared.profile;
   delete shared.checkinXp;
+  delete shared.meds;
   return { shared, secret };
 }
 
@@ -95,6 +100,7 @@ export function mergeState(shared: SharedState, secret: PrivateBundle | null): S
     memSeen: secret.memSeen.length ? secret.memSeen : (S.memSeen ?? []),
     ...((secret.profile ?? S.profile) ? { profile: secret.profile ?? S.profile } : {}),
     ...((secret.checkinXp ?? S.checkinXp) ? { checkinXp: secret.checkinXp ?? S.checkinXp } : {}),
+    ...(secret.meds ? { meds: secret.meds } : {}),
   };
 }
 

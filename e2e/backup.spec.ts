@@ -220,6 +220,32 @@ test("check-ins, notes and moments reach the server sealed, and a linked device 
   await expect(laptop.locator(".moments")).toContainText("Bash at the lake");
 });
 
+test("the medicine log reaches the server sealed, even whether it's on, and a linked device opens it", async ({
+  browser,
+}) => {
+  const cloud = newCloud();
+  const phone = await device(browser, cloud);
+  await turnOnSync(phone);
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await phone.getByRole("checkbox", { name: "Keep a medicine log" }).check();
+  await phone.getByRole("button", { name: "Add medicine" }).click();
+  const dlg = phone.locator("#medDialog");
+  await dlg.getByLabel("Name").fill("Lisinopril");
+  await dlg.getByLabel(/^Dose/).fill("10 mg");
+  await dlg.getByRole("button", { name: "Save", exact: true }).click();
+  await phone.keyboard.press("Escape");
+  await uploaded(phone, cloud);
+  const onServer = JSON.stringify(cloud.state);
+  for (const secret of ["Lisinopril", "10 mg", "meds", "asNeeded"]) expect(onServer).not.toContain(secret);
+
+  const laptop = await device(browser, cloud, await syncCode(phone));
+  await laptop.getByRole("button", { name: "Settings" }).click();
+  await laptop.getByRole("button", { name: "Link with a code" }).click();
+  await expect(laptop.locator("#syncStatus")).toContainText("synced");
+  await expect(laptop.getByRole("checkbox", { name: "Keep a medicine log" })).toBeChecked();
+  await expect(laptop.locator("#medItems li")).toHaveText([/Lisinopril.*10 mg · as needed/]);
+});
+
 test("Delete my data removes everything from the server, turns sync off, and keeps it all on the device", async ({
   browser,
 }) => {

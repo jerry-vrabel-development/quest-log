@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { saveMedicine } from "../../src/core/medicine";
 import { addNote } from "../../src/core/memories";
@@ -104,8 +104,8 @@ describe("the medicine log (design note 0003)", () => {
     expect(mergeState(shared, secret).meds).toEqual(meds);
   });
 
-  it("never leaves the shared part, whatever the names say", () => {
-    fc.assert(
+  it("never leaves the shared part, whatever the names say", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 3, maxLength: 30 }).filter((s) => /\w{3}/.test(s)),
         fc.string({ maxLength: 20 }),

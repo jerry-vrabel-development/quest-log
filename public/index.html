@@ -40,6 +40,7 @@
         <div class="hud-row stats"><span id="streak"></span><span id="today-count"></span></div>
         <div class="hud-actions">
           <button class="log-btn" id="logBtn" type="button">📝 Log</button>
+          <button class="log-btn" id="medBtn" type="button" hidden>💊 Medicine</button>
           <button class="freeze" id="freeze">🎲 Frozen? Roll for one tiny step, 2 minutes (+5 XP)</button>
         </div>
       </section>
@@ -64,6 +65,11 @@
           ><button class="btn small" id="backupNow">Back up now</button></span
         >
       </div>
+
+      <section id="medDue" class="banner med-due" aria-labelledby="medDueTitle" hidden>
+        <h2 id="medDueTitle" class="visually-hidden">Medicine due</h2>
+        <ul id="medDueList" class="med-due-list"></ul>
+      </section>
 
       <nav class="tabs-nav" aria-label="Views">
         <div class="tabs" role="tablist" aria-label="Views">
@@ -408,6 +414,19 @@
           <span class="spacer"></span>
           <button value="cancel" class="btn ghost" formnovalidate>Skip for now</button>
           <button value="save" class="btn" id="welcomeSave">Make it mine</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Logging doses (design note 0003, part 2) -->
+    <dialog id="medLogDialog" aria-labelledby="medLogTitle">
+      <form method="dialog">
+        <h2 id="medLogTitle">Medicine</h2>
+        <p class="hint">Shows only what you logged. It isn't medical advice.</p>
+        <div id="medLogList" class="med-log-list"></div>
+        <div class="ed-actions">
+          <span class="spacer"></span>
+          <button value="close" class="btn">Done</button>
         </div>
       </form>
     </dialog>

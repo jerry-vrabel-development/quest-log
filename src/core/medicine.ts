@@ -1,0 +1,183 @@
+/**
+ * The medicine log (design note 0003). Off by default. Everything here, even whether it's turned
+ * on, is sealed with check-ins (src/core/privacy.ts), so the server never sees a medicine.
+ *
+ * It's a log, not advice: it never suggests a dose or says whether another one is safe. It only
+ * keeps what you enter and shows what you logged.
+ */
+
+export const MED_REPEATS = ["daily", "weekdays", "weekly"] as const;
+export type MedRepeat = (typeof MED_REPEATS)[number];
+export const MED_KINDS = ["scheduled", "asNeeded"] as const;
+export type MedKind = (typeof MED_KINDS)[number];
+
+/** Scheduled times a day, at most. */
+export const MAX_TIMES = 4;
+const MAX_NAME = 80;
+const MAX_DOSE = 40;
+const MAX_NOTE = 120;
+
+export interface Medicine {
+  id: number;
+  /** As you'd say it: "Aspirin". */
+  name: string;
+  /** Free text, as on the label: "2 tablets". */
+  dose?: string;
+  /** "scheduled": prescribed, at set times. "asNeeded": when you need it, like aspirin for a headache. */
+  kind: MedKind;
+  /** Scheduled only: "HH:MM", sorted. */
+  times?: string[];
+  /** Scheduled only. */
+  repeat?: MedRepeat;
+  note?: string;
+  /** Stopped medicines stay on the list, so their doses keep a name. */
+  active: boolean;
+  /** The day it was added. */
+  since: string;
+}
+
+export interface Dose {
+  at: number;
+  day: string;
+  medId: number;
+  status: "taken" | "skipped";
+  /** Which scheduled time, "HH:MM". */
+  slot?: string;
+  note?: string;
+}
+
+export interface MedLog {
+  on: boolean;
+  nextId: number;
+  list: Medicine[];
+  /** Newest first. */
+  doses: Dose[];
+}
+
+/** What the medicine form gives. */
+export interface MedInput {
+  name: string;
+  dose: string;
+  kind: MedKind;
+  times: string[];
+  repeat: MedRepeat;
+  note: string;
+}
+
+const isTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+/** What's wrong with the form, in words, or null if it's fine. */
+export function medCheck(input: MedInput): string | null {
+  const name = input.name.trim();
+  if (!name) return "Give it a name.";
+  if (name.length > MAX_NAME) return `Keep the name to ${String(MAX_NAME)} characters.`;
+  if (input.dose.trim().length > MAX_DOSE) return `Keep the dose to ${String(MAX_DOSE)} characters.`;
+  if (input.note.trim().length > MAX_NOTE) return `Keep the note to ${String(MAX_NOTE)} characters.`;
+  if (input.kind === "scheduled") {
+    const times = input.times.filter((t) => t.trim());
+    if (!times.length) return "Add at least one time for a scheduled medicine.";
+    if (!times.every(isTime)) return "Times look like 08:00.";
+    if (new Set(times).size > MAX_TIMES) return `Up to ${String(MAX_TIMES)} times a day.`;
+  }
+  return null;
+}
+
+export const emptyMeds = (): MedLog => ({ on: false, nextId: 1, list: [], doses: [] });
+
+function tidy(input: MedInput, id: number, since: string): Medicine {
+  const med: Medicine = { id, name: input.name.trim(), kind: input.kind, active: true, since };
+  const dose = input.dose.trim();
+  const note = input.note.trim();
+  if (dose) med.dose = dose;
+  if (input.kind === "scheduled") {
+    med.times = [...new Set(input.times.filter((t) => t.trim()))].sort();
+    med.repeat = input.repeat;
+  }
+  if (note) med.note = note;
+  return med;
+}
+
+/**
+ * Adds a medicine (no id) or replaces one (with its id), and turns the log on. Throws the
+ * medCheck message if the form isn't right.
+ */
+export function saveMedicine(meds: MedLog | undefined, input: MedInput, today: string, id?: number): MedLog {
+  const problem = medCheck(input);
+  if (problem) throw new Error(problem);
+  const m = meds ?? emptyMeds();
+  const old = id === undefined ? undefined : m.list.find((x) => x.id === id);
+  if (old) {
+    const next = { ...tidy(input, old.id, old.since), active: old.active };
+    return { ...m, on: true, list: m.list.map((x) => (x.id === old.id ? next : x)) };
+  }
+  return { ...m, on: true, nextId: m.nextId + 1, list: [...m.list, tidy(input, m.nextId, today)] };
+}
+
+export function setActive(meds: MedLog, id: number, active: boolean): MedLog {
+  return { ...meds, list: meds.list.map((x) => (x.id === id ? { ...x, active } : x)) };
+}
+
+/** "8:00 AM" from "08:00". */
+export function clock12(t: string): string {
+  const [h = 0, m = 0] = t.split(":").map(Number);
+  return `${String(h % 12 || 12)}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+const REPEAT_WORDS: Record<MedRepeat, string> = { daily: "every day", weekdays: "weekdays", weekly: "every week" };
+
+const list = (xs: string[]) =>
+  xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1] ?? ""}`;
+
+/** "10 mg · 8:00 AM and 8:00 PM, every day", or "2 tablets · as needed". */
+export function describeMedicine(med: Medicine): string {
+  const when =
+    med.kind === "asNeeded" ?
+      "as needed"
+    : `${list((med.times ?? []).map(clock12))}, ${REPEAT_WORDS[med.repeat ?? "daily"]}`;
+  return med.dose ? `${med.dose} · ${when}` : when;
+}
+
+const str = (x: unknown, max: number): string | undefined =>
+  typeof x === "string" && x.trim() ? x.trim().slice(0, max) : undefined;
+
+function cleanMedicine(x: unknown): Medicine | null {
+  const m = x as Partial<Medicine> | null;
+  if (!m || typeof m !== "object" || typeof m.id !== "number") return null;
+  const name = str(m.name, MAX_NAME);
+  if (!name || !MED_KINDS.includes(m.kind as MedKind) || !isDay(m.since)) return null;
+  const med: Medicine = { id: m.id, name, kind: m.kind as MedKind, active: m.active !== false, since: m.since };
+  const dose = str(m.dose, MAX_DOSE);
+  const note = str(m.note, MAX_NOTE);
+  if (dose) med.dose = dose;
+  if (med.kind === "scheduled") {
+    const times = Array.isArray(m.times) ? m.times.filter((t): t is string => typeof t === "string" && isTime(t)) : [];
+    if (!times.length) return null;
+    med.times = [...new Set(times)].sort().slice(0, MAX_TIMES);
+    med.repeat = MED_REPEATS.includes(m.repeat as MedRepeat) ? m.repeat : "daily";
+  }
+  if (note) med.note = note;
+  return med;
+}
+
+function cleanDose(x: unknown): Dose | null {
+  const d = x as Partial<Dose> | null;
+  if (!d || typeof d !== "object" || typeof d.at !== "number" || typeof d.medId !== "number" || !isDay(d.day))
+    return null;
+  if (d.status !== "taken" && d.status !== "skipped") return null;
+  const out: Dose = { at: d.at, day: d.day, medId: d.medId, status: d.status };
+  if (typeof d.slot === "string" && isTime(d.slot)) out.slot = d.slot;
+  const note = str(d.note, MAX_NOTE);
+  if (note) out.note = note;
+  return out;
+}
+
+/** A saved or synced log, checked: anything malformed is dropped rather than trusted. */
+export function cleanMeds(x: unknown): MedLog | undefined {
+  const m = x as Partial<MedLog> | null;
+  if (!m || typeof m !== "object") return undefined;
+  const list = Array.isArray(m.list) ? m.list.map(cleanMedicine).filter((v): v is Medicine => v !== null) : [];
+  const doses = Array.isArray(m.doses) ? m.doses.map(cleanDose).filter((v): v is Dose => v !== null) : [];
+  const nextId = Math.max(typeof m.nextId === "number" ? m.nextId : 1, ...list.map((v) => v.id + 1));
+  return { on: m.on === true, nextId, list, doses };
+}

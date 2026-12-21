@@ -3,7 +3,7 @@
  * inputs and checks rules that must always hold. When one fails, fast-check shrinks it to the
  * smallest input that still breaks, so the failure reads like a regular example.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { isValidYmd } from "../../src/core/dates";
 import { mergeState, splitState } from "../../src/core/privacy";
@@ -68,8 +68,8 @@ const scheduleBit = fc.constantFrom(
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 
 describe("quick-add parser, for any input", () => {
-  it("never throws, and any date or time it returns is real", () => {
-    fc.assert(
+  it("never throws, and any date or time it returns is real", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 120 }), (s) => {
         const q = parseQuickAdd(s, TODAY);
         if (q.due) expect(isValidYmd(q.due)).toBe(true);
@@ -80,8 +80,8 @@ describe("quick-add parser, for any input", () => {
     );
   });
 
-  it("never invents a schedule for plain words, and keeps them all", () => {
-    fc.assert(
+  it("never invents a schedule for plain words, and keeps them all", async () => {
+    await fc.assert(
       fc.property(plainPhrase, (s) => {
         const q = parseQuickAdd(s, TODAY);
         expect(q).toEqual({ name: s.charAt(0).toUpperCase() + s.slice(1) });
@@ -90,8 +90,8 @@ describe("quick-add parser, for any input", () => {
     );
   });
 
-  it("finds the schedule wherever it sits, and the name only ever loses words", () => {
-    fc.assert(
+  it("finds the schedule wherever it sits, and the name only ever loses words", async () => {
+    await fc.assert(
       fc.property(plainPhrase, scheduleBit, plainPhrase, (a, bit, b) => {
         const input = `${a} ${bit} ${b}`;
         const q = parseQuickAdd(input, TODAY);
@@ -156,8 +156,8 @@ const privateState = fc
   });
 
 describe("sync split and merge, for any state", () => {
-  it("the server's readable half never contains private text", () => {
-    fc.assert(
+  it("the server's readable half never contains private text", async () => {
+    await fc.assert(
       fc.property(privateState, (S) => {
         expect(JSON.stringify(splitState(S).shared)).not.toMatch(/secret-\d+/);
       }),
@@ -165,8 +165,8 @@ describe("sync split and merge, for any state", () => {
     );
   });
 
-  it("splitting then merging gives back every check-in, note and moment", () => {
-    fc.assert(
+  it("splitting then merging gives back every check-in, note and moment", async () => {
+    await fc.assert(
       fc.property(privateState, (S) => {
         const { shared, secret: sealed } = splitState(S);
         const back = mergeState(shared, sealed);
@@ -181,8 +181,8 @@ describe("sync split and merge, for any state", () => {
     );
   });
 
-  it("a check-in logged on the server (by Claude) is never lost in the merge", () => {
-    fc.assert(
+  it("a check-in logged on the server (by Claude) is never lost in the merge", async () => {
+    await fc.assert(
       fc.property(privateState, mood, (S, viaClaude) => {
         fc.pre(!S.moods.some((m) => m.at === viaClaude.at));
         const { shared, secret: sealed } = splitState(S);
@@ -197,12 +197,12 @@ describe("sync split and merge, for any state", () => {
     );
   });
 
-  it("no quest or badge is ever dropped, even when several share a time", () => {
+  it("no quest or badge is ever dropped, even when several share a time", async () => {
     const event = fc.record({
       t: fc.constantFrom("quest" as const, "badge" as const),
       at: fc.integer({ min: 1, max: 4 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(privateState, fc.array(event, { maxLength: 12 }), (S, events) => {
         const { shared, secret: sealed } = splitState(S);
         shared.log = events.map(({ t, at }, id) =>
@@ -218,8 +218,8 @@ describe("sync split and merge, for any state", () => {
     );
   });
 
-  it("merging is stable: doing it twice changes nothing", () => {
-    fc.assert(
+  it("merging is stable: doing it twice changes nothing", async () => {
+    await fc.assert(
       fc.property(privateState, (S) => {
         const once = mergeState(splitState(S).shared, splitState(S).secret);
         const twice = mergeState(splitState(once).shared, splitState(once).secret);
@@ -233,7 +233,7 @@ describe("sync split and merge, for any state", () => {
 // ---------- upgrading saved state ----------
 
 describe("upgrading any saved state", () => {
-  it("never throws on odd or partial input, and upgrading twice is the same as once", () => {
+  it("never throws on odd or partial input, and upgrading twice is the same as once", async () => {
     const partial = fc.record(
       {
         v: fc.integer({ min: 0, max: 9 }),
@@ -253,7 +253,7 @@ describe("upgrading any saved state", () => {
       },
       { requiredKeys: [] },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(partial, fc.constant(null), fc.constant({})), (input) => {
         const once = upgradeState(structuredClone(input));
         const twice = upgradeState(structuredClone(once));

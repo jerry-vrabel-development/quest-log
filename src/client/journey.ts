@@ -14,6 +14,7 @@ import { render } from "./render";
 import { S, save, when } from "./store";
 import { recapCard } from "./recap";
 import { summarySection } from "./summary";
+import { medJourneySection } from "./medicineJourney";
 import { tagPatternsSection } from "./tagPatterns";
 
 const CHART_DAYS = 14;
@@ -332,6 +333,7 @@ export function renderJourney(box: HTMLElement, t: string): void {
   summarySection(box, t);
   xpChart(box, st, days, t);
   moodChart(box, st, days, t);
+  medJourneySection(box, render);
   tagPatternsSection(box);
   badges(box);
   momentsSection(box);

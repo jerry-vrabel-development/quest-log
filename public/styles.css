@@ -2367,3 +2367,16 @@ dialog .set-check input,
 .med-item p {
   margin: 0;
 }
+
+/* Journey's medicine section (part 4). */
+.med-summary {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.med-doses summary {
+  cursor: pointer;
+  padding: 6px 0;
+}

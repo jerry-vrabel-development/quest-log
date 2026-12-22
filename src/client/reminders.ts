@@ -3,7 +3,8 @@
  * Push from the server takes over once sync is on.
  */
 import { DEMO } from "./demo";
-import { reminderFor, REMINDER_GRACE_MS } from "../core/reminders";
+import { duePrivateReminders } from "../core/privateReminders";
+import { reminderFor, REMINDER_GRACE_MS, type DueReminder } from "../core/reminders";
 import { $ } from "./dom";
 import { S, prefs, today } from "./store";
 import { SYNC, subscribePush, updateSyncUI } from "./sync";
@@ -32,23 +33,29 @@ export async function checkReminders(): Promise<void> {
   const t = today();
   const tz = localTz();
   const sent = loadNotified();
+  const due: DueReminder[] = [];
   for (const q of S.quests) {
     const r = reminderFor(q, t, tz);
-    if (!r || now < r.at || now > r.dueAt + REMINDER_GRACE_MS || sent[r.key]) continue;
-    sent[r.key] = now;
-    const body = q.tiny ? "Tiny step: " + q.tiny : `+${q.xp} XP waiting`;
+    if (!r || now < r.at || now > r.dueAt + REMINDER_GRACE_MS) continue;
+    due.push({ key: r.key, title: q.name, body: q.tiny ? "Tiny step: " + q.tiny : `+${q.xp} XP waiting` });
+  }
+  // Private reminders (medicine): the same fixed words the server would send.
+  due.push(...duePrivateReminders(S, tz, now));
+  for (const { key, title, body } of due) {
+    if (sent[key]) continue;
+    sent[key] = now;
     try {
       // navigator.serviceWorker is missing on insecure origins, whatever the DOM types say
       const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
       if (reg) {
-        await reg.showNotification(q.name, {
+        await reg.showNotification(title, {
           body,
-          tag: r.key,
+          tag: key,
           icon: "icons/icon-192.png",
           badge: "icons/icon-192.png",
         });
       } else {
-        new Notification(q.name, { body, tag: r.key });
+        new Notification(title, { body, tag: key });
       }
     } catch {
       /* notification blocked mid-session */
@@ -86,7 +93,7 @@ const STATUS: Record<NotificationPermission | "unsupported", string> = {
 
 export function updateNotifUI(): void {
   const p = hasNotif ? Notification.permission : "unsupported";
-  const anyScheduled = S.quests.some((q) => q.due && !q.done && q.remind >= 0);
+  const anyScheduled = S.quests.some((q) => q.due && !q.done && q.remind >= 0) || (S.privateReminders?.length ?? 0) > 0;
   $("#notifBanner").hidden = !(p === "default" && anyScheduled) || prefs.get(DISMISSED_KEY) === "1";
   $("#notifStatus").textContent = STATUS[p];
   $("#notifBtn2").hidden = p !== "default";

@@ -6,6 +6,8 @@
  * keeps what you enter and shows what you logged.
  */
 
+import type { PrivateReminder } from "./privateReminders";
+
 export const MED_REPEATS = ["daily", "weekdays", "weekly"] as const;
 export type MedRepeat = (typeof MED_REPEATS)[number];
 export const MED_KINDS = ["scheduled", "asNeeded"] as const;
@@ -30,6 +32,8 @@ export interface Medicine {
   /** Scheduled only. */
   repeat?: MedRepeat;
   note?: string;
+  /** Scheduled only: a lock-screen reminder at each time (src/core/privateReminders.ts). */
+  remind?: boolean;
   /** Stopped medicines stay on the list, so their doses keep a name. */
   active: boolean;
   /** The day it was added. */
@@ -54,6 +58,8 @@ export interface MedLog {
   list: Medicine[];
   /** Newest first. */
   doses: Dose[];
+  /** "<medId>@<HH:MM>" → the random id of its private reminder, kept so ids don't change. */
+  reminderIds?: Record<string, string>;
 }
 
 /** What the medicine form gives. */
@@ -64,6 +70,8 @@ export interface MedInput {
   times: string[];
   repeat: MedRepeat;
   note: string;
+  /** Scheduled only: remind at each time. */
+  remind?: boolean;
 }
 
 const isTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
@@ -101,6 +109,7 @@ function tidy(input: MedInput, id: number, since: string): Medicine {
   if (input.kind === "scheduled") {
     med.times = [...new Set(input.times.filter((t) => t.trim()))].sort();
     med.repeat = input.repeat;
+    if (input.remind) med.remind = true;
   }
   if (note) med.note = note;
   return med;
@@ -188,7 +197,14 @@ export function cleanMeds(x: unknown): MedLog | undefined {
   const list = Array.isArray(m.list) ? m.list.map(cleanMedicine).filter((v): v is Medicine => v !== null) : [];
   const doses = Array.isArray(m.doses) ? m.doses.map(cleanDose).filter((v): v is Dose => v !== null) : [];
   const nextId = Math.max(typeof m.nextId === "number" ? m.nextId : 1, ...list.map((v) => v.id + 1));
-  return { on: m.on === true, nextId, list, doses };
+  const out: MedLog = { on: m.on === true, nextId, list, doses };
+  if (m.reminderIds && typeof m.reminderIds === "object") {
+    const ids = Object.entries(m.reminderIds).filter(
+      (e): e is [string, string] => typeof e[1] === "string" && /^[\w-]{1,40}$/.test(e[1]),
+    );
+    if (ids.length) out.reminderIds = Object.fromEntries(ids);
+  }
+  return out;
 }
 
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
@@ -263,6 +279,37 @@ export const lastTaken = (meds: MedLog | undefined, medId: number): Dose | undef
 const plural = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"} ago`;
 
 /** "just now", "45 minutes ago", "3 hours ago", "2 days ago": a fact, with no judgment attached. */
+/**
+ * The private reminders for these medicines: one per scheduled time of each active medicine with
+ * reminders on, while the log is on. Each gets a random id (kept in the sealed half, so it stays
+ * the same) and only its time and schedule; the name and dose never leave the sealed half.
+ */
+export function withReminders(
+  meds: MedLog | undefined,
+  newId: () => string,
+): { meds: MedLog | undefined; privateReminders: PrivateReminder[] } {
+  if (!meds) return { meds, privateReminders: [] };
+  const old = meds.reminderIds ?? {};
+  const ids: Record<string, string> = {};
+  const out: PrivateReminder[] = [];
+  if (meds.on)
+    for (const med of meds.list) {
+      if (!med.active || med.kind !== "scheduled" || !med.remind) continue;
+      for (const time of med.times ?? []) {
+        const key = `${String(med.id)}@${time}`;
+        const id = old[key] ?? newId();
+        ids[key] = id;
+        const repeat = med.repeat ?? "daily";
+        out.push(repeat === "weekly" ? { id, time, repeat, weekday: weekday(med.since) } : { id, time, repeat });
+      }
+    }
+  out.sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+  const next: MedLog = { ...meds };
+  if (Object.keys(ids).length) next.reminderIds = ids;
+  else delete next.reminderIds;
+  return { meds: next, privateReminders: out };
+}
+
 export function ago(now: number, at: number): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "just now";

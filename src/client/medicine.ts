@@ -9,6 +9,7 @@ import {
   medCheck,
   saveMedicine,
   setActive,
+  withReminders,
   type MedInput,
   type MedKind,
   type MedRepeat,
@@ -25,6 +26,22 @@ const TIME_IDS = ["#medTime1", "#medTime2", "#medTime3", "#medTime4"];
 let editing: number | null = null;
 
 const input = (id: string) => $<HTMLInputElement>(id);
+
+/** A random id for a private reminder: nothing in it links back to the medicine. */
+const reminderId = () => crypto.getRandomValues(new Uint32Array(2)).reduce((s, n) => s + n.toString(16), "r");
+
+/**
+ * Every change to the medicine list goes through here, so the nameless reminders the server can
+ * see (S.privateReminders) always match it: one per scheduled time with reminders on.
+ */
+function commit(meds: typeof S.meds): void {
+  const r = withReminders(meds, reminderId);
+  if (r.meds) S.meds = r.meds;
+  else delete S.meds;
+  S.privateReminders = r.privateReminders;
+  save();
+  showMeds();
+}
 const kindNow = (): MedKind =>
   document.querySelector<HTMLInputElement>('input[name="medKind"]:checked')?.value === "scheduled" ?
     "scheduled"
@@ -43,6 +60,7 @@ function formValue(): MedInput {
     times: TIME_IDS.map((id) => input(id).value).filter(Boolean),
     repeat: MED_REPEATS.includes(repeat) ? repeat : "daily",
     note: input("#medNote").value,
+    remind: input("#medRemind").checked,
   };
 }
 
@@ -58,6 +76,7 @@ function openForm(med?: Medicine): void {
     input(id).value = med?.times?.[i] ?? "";
   });
   $<HTMLSelectElement>("#medRepeat").value = med?.repeat ?? "daily";
+  input("#medRemind").checked = med ? med.remind === true : true;
   $("#medError").textContent = "";
   showSchedule();
   $<HTMLDialogElement>("#medDialog").showModal();
@@ -71,10 +90,8 @@ function saveForm(): void {
     $("#medError").textContent = problem;
     return;
   }
-  S.meds = saveMedicine(S.meds, value, today(), editing ?? undefined);
-  save();
   $<HTMLDialogElement>("#medDialog").close();
-  showMeds();
+  commit(saveMedicine(S.meds, value, today(), editing ?? undefined));
 }
 
 function item(med: Medicine): HTMLLIElement {
@@ -92,9 +109,7 @@ function item(med: Medicine): HTMLLIElement {
   };
   toggle.onclick = () => {
     if (!S.meds) return;
-    S.meds = setActive(S.meds, med.id, !med.active);
-    save();
-    showMeds();
+    commit(setActive(S.meds, med.id, !med.active));
   };
   li.append(text, edit, toggle);
   return li;
@@ -114,9 +129,7 @@ export function showMeds(): void {
 export function initMedicine(): void {
   onSynced(showMeds); // a linked device's log can arrive while Settings is open
   input("#medOn").onchange = () => {
-    S.meds = { ...(S.meds ?? emptyMeds()), on: input("#medOn").checked };
-    save();
-    showMeds();
+    commit({ ...(S.meds ?? emptyMeds()), on: input("#medOn").checked });
   };
   $("#medAdd").onclick = () => {
     openForm();
@@ -130,9 +143,7 @@ export function initMedicine(): void {
       )
     )
       return;
-    delete S.meds;
-    save();
-    showMeds();
+    commit(undefined);
     tell("#medMsg", "Medicine data deleted.");
   };
 }

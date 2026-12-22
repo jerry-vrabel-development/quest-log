@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { saveMedicine } from "../../src/core/medicine";
+import { saveMedicine, withReminders } from "../../src/core/medicine";
 import { addNote } from "../../src/core/memories";
 import { addMoment } from "../../src/core/moments";
 import { isPrivateBundle, mergeState, splitState } from "../../src/core/privacy";
@@ -122,5 +122,32 @@ describe("the medicine log (design note 0003)", () => {
         },
       ),
     );
+  });
+});
+
+describe("private reminders (design note 0003, part 3)", () => {
+  it("the readable half has the reminder times and nothing else about the medicine", () => {
+    const meds = saveMedicine(
+      undefined,
+      {
+        name: "Lisinopril",
+        dose: "10 mg",
+        kind: "scheduled",
+        times: ["08:00"],
+        repeat: "daily",
+        note: "",
+        remind: true,
+      },
+      day,
+    );
+    let n = 0;
+    const r = withReminders(meds, () => `id${String(++n)}`);
+    const S = emptyState({ meds: r.meds, privateReminders: r.privateReminders });
+    const { shared, secret } = splitState(S);
+    expect(shared.privateReminders).toEqual([{ id: "id1", time: "08:00", repeat: "daily" }]);
+    const text = JSON.stringify(shared);
+    for (const word of ["Lisinopril", "10 mg", "reminderIds", "1@08:00"]) expect(text).not.toContain(word);
+    expect(secret.meds?.reminderIds).toEqual({ "1@08:00": "id1" });
+    expect(mergeState(shared, secret).privateReminders).toEqual(r.privateReminders);
   });
 });

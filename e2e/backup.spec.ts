@@ -246,6 +246,27 @@ test("the medicine log reaches the server sealed, even whether it's on, and a li
   await expect(laptop.locator("#medItems li")).toHaveText([/Lisinopril.*10 mg · as needed/]);
 });
 
+test("medicine reminders reach the server as times only, never the medicine", async ({ browser }) => {
+  const cloud = newCloud();
+  const phone = await device(browser, cloud);
+  await turnOnSync(phone);
+  await phone.getByRole("button", { name: "Settings" }).click();
+  await phone.getByRole("checkbox", { name: "Keep a medicine log" }).check();
+  await phone.getByRole("button", { name: "Add medicine" }).click();
+  const dlg = phone.locator("#medDialog");
+  await dlg.getByLabel("Name").fill("Lisinopril");
+  await dlg.getByLabel(/^Dose/).fill("10 mg");
+  await dlg.getByRole("radio", { name: /On a schedule/ }).check();
+  await dlg.getByLabel("Time 1").fill("08:00");
+  await dlg.getByRole("button", { name: "Save", exact: true }).click();
+  await phone.keyboard.press("Escape");
+  await uploaded(phone, cloud);
+  const { state } = cloud.state as unknown as { state: { privateReminders?: { time: string; repeat: string }[] } };
+  expect(state.privateReminders?.map((r) => [r.time, r.repeat])).toEqual([["08:00", "daily"]]);
+  const onServer = JSON.stringify(cloud.state);
+  for (const secret of ["Lisinopril", "10 mg", "reminderIds", "1@08:00"]) expect(onServer).not.toContain(secret);
+});
+
 test("Delete my data removes everything from the server, turns sync off, and keeps it all on the device", async ({
   browser,
 }) => {

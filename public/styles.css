@@ -2164,6 +2164,7 @@ a.moment-link-card:focus-visible {
   padding: 0 4px;
 }
 #shareDialog .share-choice label,
+#medReportDialog .share-choice label,
 .summary .share-choice label,
 #welcome .welcome-choice label,
 #shareDialog .share-photo {
@@ -2175,6 +2176,7 @@ a.moment-link-card:focus-visible {
   font-weight: 400;
 }
 #shareDialog .share-choice input,
+#medReportDialog .share-choice input,
 .summary .share-choice input,
 #welcome .welcome-choice input,
 #shareDialog .share-photo input {
@@ -2366,4 +2368,43 @@ dialog .set-check input,
 }
 .med-item p {
   margin: 0;
+}
+
+/* Journey's medicine section (part 4). */
+.med-summary {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.med-doses summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+/* Report for my doctor (part 5). */
+#medReportForm {
+  gap: 12px;
+}
+#medReportText {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+@media print {
+  body.print-report > :not(#printArea) {
+    display: none !important;
+  }
+  body.print-report #printArea {
+    display: block !important;
+    white-space: pre-wrap;
+    font:
+      11pt/1.45 Georgia,
+      "Times New Roman",
+      serif;
+    color: #000;
+    background: #fff;
+    margin: 0;
+  }
 }

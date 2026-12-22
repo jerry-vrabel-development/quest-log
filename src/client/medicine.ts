@@ -124,6 +124,9 @@ export function showMeds(): void {
   const list = S.meds?.list ?? [];
   $("#medEmpty").hidden = list.length > 0;
   $("#medList").replaceChildren(...list.map(item));
+  // The backup holds the medicine log whether it's on or off; the spreadsheet only while it's on.
+  $("#backupMedHint").hidden = !list.length && !S.meds?.doses.length;
+  $("#historyMedHint").hidden = !on;
 }
 
 export function initMedicine(): void {

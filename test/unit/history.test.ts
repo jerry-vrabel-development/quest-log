@@ -138,3 +138,51 @@ describe("historyCsv with the yearly archive (before trimming ships)", () => {
     ]);
   });
 });
+
+describe("historyCsv: medicine doses (design note 0003, part 6)", () => {
+  function withMeds(on: boolean): State {
+    const S = sample();
+    S.meds = {
+      on,
+      nextId: 3,
+      list: [
+        {
+          id: 1,
+          name: "Lisinopril",
+          dose: "10 mg",
+          kind: "scheduled",
+          times: ["08:00"],
+          repeat: "daily",
+          active: true,
+          since: "2026-12-01",
+        },
+        { id: 2, name: "=Aspirin", kind: "asNeeded", active: true, since: "2026-12-01" },
+      ],
+      doses: [
+        { at: 5, day: "2026-12-03", medId: 1, status: "taken", slot: "08:00", xp: 5, note: "with food" },
+        { at: 6, day: "2026-12-04", medId: 1, status: "skipped", slot: "08:00" },
+        { at: 1.5, day: "2026-12-01", medId: 2, status: "taken" },
+        { at: 7, day: "2026-12-05", medId: 9, status: "taken" },
+      ],
+    };
+    return S;
+  }
+
+  it("adds a row per dose, in time order, while the log is on", () => {
+    const r = rows(historyCsv(withMeds(true), time)).filter((x) => x[2] === "Medicine");
+    expect(r).toEqual([
+      ["2026-12-01", "t1.5", "Medicine", "'=Aspirin", "", "", "", "", "Taken · as needed", "", ""],
+      ["2026-12-03", "t5", "Medicine", "Lisinopril · 10 mg", "", "5", "", "", "Taken · for 8:00 AM", "with food", ""],
+      ["2026-12-04", "t6", "Medicine", "Lisinopril · 10 mg", "", "", "", "", "Skipped · for 8:00 AM", "", ""],
+      ["2026-12-05", "t7", "Medicine", "A medicine no longer on the list", "", "", "", "", "Taken · as needed", "", ""],
+    ]);
+    const all = rows(historyCsv(withMeds(true), time)).map((x) => x[1]);
+    expect(all.slice(1)).toEqual(["t1", "t1.5", "t2", "t3", "t4", "t5", "t6", "t7"]);
+  });
+
+  it("leaves doses out while the log is off, though they're kept", () => {
+    const csv = historyCsv(withMeds(false), time);
+    expect(csv).not.toContain("Medicine");
+    expect(csv).not.toContain("Lisinopril");
+  });
+});

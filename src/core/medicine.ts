@@ -6,6 +6,8 @@
  * keeps what you enter and shows what you logged.
  */
 
+import { addDays } from "./dates";
+import type { Mood } from "./types";
 import type { PrivateReminder } from "./privateReminders";
 
 export const MED_REPEATS = ["daily", "weekdays", "weekly"] as const;
@@ -317,4 +319,178 @@ export function ago(now: number, at: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return plural(hours, "hour");
   return plural(Math.floor(hours / 24), "day");
+}
+
+/** How far back Journey's medicine section looks. */
+export const SUMMARY_DAYS = 30;
+
+interface Slot {
+  day: string;
+  slot: string;
+}
+
+/** Every scheduled time from `from` to now, and what was logged for it. */
+function tallyScheduled(meds: MedLog, med: Medicine, from: string, today: string, now: string) {
+  let due = 0;
+  let taken = 0;
+  const skipped: Slot[] = [];
+  const missing: Slot[] = [];
+  for (let day = from > med.since ? from : med.since; day <= today; day = addDays(day, 1)) {
+    if (!onDay(med, day)) continue;
+    for (const slot of med.times ?? []) {
+      if (day === today && slot > now) continue;
+      due++;
+      const status = doseFor(meds, med.id, day, slot)?.status;
+      if (status === "taken") taken++;
+      else if (status === "skipped") skipped.push({ day, slot });
+      else missing.push({ day, slot });
+    }
+  }
+  return { due, taken, skipped, missing };
+}
+
+const times = (n: number, word = "time") => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+
+export interface MedSummaryLine {
+  med: Medicine;
+  text: string;
+}
+
+/**
+ * Each medicine over the last 30 days, in words: what was taken, skipped and (for a schedule)
+ * not logged, counting only scheduled times that have come by `now` ("HH:MM") today. It states
+ * counts and never grades. A stopped medicine has no stop date, so it shows only what was logged.
+ */
+export function medSummary(meds: MedLog | undefined, today: string, now: string): MedSummaryLine[] {
+  if (!meds?.on) return [];
+  const from = addDays(today, 1 - SUMMARY_DAYS);
+  const inRange = (d: Dose) => d.day >= from && d.day <= today;
+  const out: MedSummaryLine[] = [];
+  for (const med of meds.list) {
+    const doses = meds.doses.filter((d) => d.medId === med.id && inRange(d));
+    const taken = doses.filter((d) => d.status === "taken");
+    if (!med.active) {
+      if (doses.length) out.push({ med, text: `Taken ${times(taken.length)} · stopped` });
+      continue;
+    }
+    if (med.kind === "asNeeded") {
+      const days = new Set(taken.map((d) => d.day)).size;
+      out.push({
+        med,
+        text:
+          taken.length ?
+            `Taken ${times(taken.length)} on ${times(days, "day")}`
+          : `Not taken in the last ${String(SUMMARY_DAYS)} days`,
+      });
+      continue;
+    }
+    const { due, taken: tookCount, skipped: skippedSlots, missing } = tallyScheduled(meds, med, from, today, now);
+    const skipped = skippedSlots.length;
+    if (!due) {
+      out.push({ med, text: "Nothing scheduled yet" });
+      continue;
+    }
+    const parts = [`Taken ${String(tookCount)} of ${times(due, "scheduled time")}`];
+    if (skipped) parts.push(`${String(skipped)} skipped`);
+    if (missing.length) parts.push(`${String(missing.length)} not logged`);
+    out.push({ med, text: parts.join(" · ") });
+  }
+  return out;
+}
+
+/** XP earned by doses, by day: Journey's day totals add it on the device (the server never sees doses). */
+export function medXpByDay(meds: MedLog | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const d of meds?.doses ?? []) if (d.xp) out.set(d.day, (out.get(d.day) ?? 0) + d.xp);
+  return out;
+}
+
+// ── Report for a doctor (part 5) ─────────────────────────────────────────────
+
+export const REPORT_DAYS = [30, 90] as const;
+/** Past this, a list of times ends with "and N more" so the page stays readable. */
+const REPORT_LIST_MAX = 20;
+
+export interface ReportOptions {
+  today: string;
+  /** "HH:MM" now, so times later today don't count as not logged. */
+  now: string;
+  days: number;
+  /** Add mood check-ins (numbers only, never notes). Off unless chosen. */
+  mood: boolean;
+  /** The name on the profile; may be empty. */
+  name: string;
+  /** Medicines to include; all that have something to show if left out. */
+  medIds?: number[];
+  /** A timestamp as "HH:MM" on this device. */
+  clockOf: (at: number) => string;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthDay = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1] ?? ""} ${String(Number(day.slice(8, 10)))}`;
+const year = (day: string) => day.slice(0, 4);
+
+function capped(items: string[]): string {
+  const shown = items.slice(0, REPORT_LIST_MAX);
+  if (items.length > REPORT_LIST_MAX) shown.push(`and ${String(items.length - REPORT_LIST_MAX)} more`);
+  return shown.join(" · ");
+}
+
+/**
+ * Plain text the person can show a doctor: what was logged, in words, with no
+ * grades and no XP. It stays on the device: printed, saved as a PDF or copied.
+ */
+export function medReport(meds: MedLog | undefined, moods: readonly Mood[], o: ReportOptions): string {
+  const from = addDays(o.today, 1 - o.days);
+  const span =
+    year(from) === year(o.today) ?
+      `${monthDay(from)} – ${monthDay(o.today)}, ${year(o.today)}`
+    : `${monthDay(from)}, ${year(from)} – ${monthDay(o.today)}, ${year(o.today)}`;
+  const out = [
+    `Medicine log · ${span} (last ${String(o.days)} days)`,
+    `Logged${o.name ? ` by ${o.name}` : ""} in Quest Log. Self-reported, not verified.`,
+  ];
+  const at = (s: Slot) => `${monthDay(s.day)}, ${clock12(s.slot)}`;
+  const chosen = (meds?.list ?? []).filter((m) => !o.medIds || o.medIds.includes(m.id));
+  let shown = 0;
+  for (const med of chosen) {
+    const doses = (meds?.doses ?? [])
+      .filter((d) => d.medId === med.id && d.day >= from && d.day <= o.today)
+      .sort((a, b) => a.at - b.at);
+    const taken = doses.filter((d) => d.status === "taken");
+    if (!med.active && !doses.length) continue;
+    shown++;
+    out.push("", `${med.name} · ${describeMedicine(med)}${med.active ? "" : " · stopped"}`);
+    if (med.kind === "asNeeded" || !med.active) {
+      const days = new Set(taken.map((d) => d.day)).size;
+      out.push(taken.length ? `Taken ${times(taken.length)} on ${times(days, "day")}` : "Not taken");
+      if (taken.length) out.push(capped(taken.map((d) => `${monthDay(d.day)}, ${clock12(o.clockOf(d.at))}`)));
+      continue;
+    }
+    // A missing meds log can't reach here: `chosen` would be empty.
+    const t = tallyScheduled(meds ?? emptyMeds(), med, from, o.today, o.now);
+    if (!t.due) {
+      out.push("Nothing scheduled yet");
+      continue;
+    }
+    const parts = [`Taken ${String(t.taken)} of ${times(t.due, "scheduled time")}`];
+    if (t.skipped.length) parts.push(`${String(t.skipped.length)} skipped`);
+    if (t.missing.length) parts.push(`${String(t.missing.length)} not logged`);
+    out.push(parts.join(" · "));
+    if (t.skipped.length) out.push(`Skipped: ${capped(t.skipped.map(at))}`);
+    if (t.missing.length) out.push(`Not logged: ${capped(t.missing.map(at))}`);
+  }
+  if (!shown) out.push("", "No medicines chosen.");
+  if (o.mood) {
+    const byDay = new Map<string, number[]>();
+    for (const m of [...moods].sort((a, b) => a.at - b.at)) {
+      if (m.day < from || m.day > o.today) continue;
+      byDay.set(m.day, [...(byDay.get(m.day) ?? []), m.v]);
+    }
+    out.push("", "Mood check-ins (1–10)");
+    out.push(
+      byDay.size ? capped([...byDay].map(([day, vs]) => `${monthDay(day)}: ${vs.join(", ")}`)) : "None in this period",
+    );
+  }
+  return out.join("\n");
 }

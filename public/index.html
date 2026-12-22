@@ -418,6 +418,40 @@
       </form>
     </dialog>
 
+    <!-- Report for my doctor (design note 0003, part 5): built and kept on this device -->
+    <dialog id="medReportDialog" aria-labelledby="medReportTitle">
+      <form method="dialog" id="medReportForm">
+        <h2 id="medReportTitle">Report for my doctor</h2>
+        <p class="hint">
+          Made on this device from what you logged. Nothing is sent anywhere: print it, save it as a PDF, or copy it.
+        </p>
+        <fieldset class="share-choice">
+          <legend>Period</legend>
+          <label><input type="radio" name="medReportDays" value="30" checked /> Last 30 days</label>
+          <label><input type="radio" name="medReportDays" value="90" /> Last 90 days</label>
+        </fieldset>
+        <fieldset class="share-choice" id="medReportMeds">
+          <legend>Medicines</legend>
+        </fieldset>
+        <fieldset class="share-choice">
+          <legend>Also include</legend>
+          <label><input type="checkbox" id="medReportMood" /> Mood check-ins (numbers only, no notes)</label>
+        </fieldset>
+        <label
+          >Preview <span class="hint">(this is exactly what prints or copies)</span
+          ><textarea id="medReportText" rows="10" readonly></textarea>
+        </label>
+        <p class="hint" id="medReportStatus" aria-live="polite"></p>
+        <div class="ed-actions">
+          <button value="cancel" class="btn ghost" formnovalidate>Close</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn ghost" id="medReportCopy">Copy</button>
+          <button type="button" class="btn" id="medReportPrint">Print or save as PDF</button>
+        </div>
+      </form>
+    </dialog>
+    <pre id="printArea" class="print-area" hidden></pre>
+
     <!-- Logging doses (design note 0003, part 2) -->
     <dialog id="medLogDialog" aria-labelledby="medLogTitle">
       <form method="dialog">

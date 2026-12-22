@@ -15,6 +15,7 @@ import {
 } from "../core/medicine";
 import { addDays } from "../core/dates";
 import { el } from "./dom";
+import { openMedReport } from "./medicineReport";
 import { S, save, today } from "./store";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -58,6 +59,13 @@ export function medJourneySection(box: HTMLElement, rerender: () => void): void 
     ul.append(li);
   }
   if (lines.length) section.append(ul);
+  if (meds.list.length) {
+    const report = el("button", "btn small ghost", "📄 Report for my doctor");
+    report.type = "button";
+    report.id = "medReportBtn";
+    report.onclick = openMedReport;
+    section.append(report);
+  }
 
   const from = addDays(t, 1 - SUMMARY_DAYS);
   const doses = meds.doses.filter((d) => d.day >= from && d.day <= t);

@@ -44,6 +44,8 @@ export interface Dose {
   /** Which scheduled time, "HH:MM". */
   slot?: string;
   note?: string;
+  /** XP this dose earned (MED_XP or none), so undoing it gives back exactly that. */
+  xp?: number;
 }
 
 export interface MedLog {
@@ -66,6 +68,12 @@ export interface MedInput {
 
 const isTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+/**
+ * XP for a prescribed dose taken (design note 0003, decision 1): once per scheduled time.
+ * As-needed doses and skips earn nothing, and nothing is ever taken away for a missed dose.
+ */
+export const MED_XP = 5;
 
 /** What's wrong with the form, in words, or null if it's fine. */
 export function medCheck(input: MedInput): string | null {
@@ -169,6 +177,7 @@ function cleanDose(x: unknown): Dose | null {
   if (typeof d.slot === "string" && isTime(d.slot)) out.slot = d.slot;
   const note = str(d.note, MAX_NOTE);
   if (note) out.note = note;
+  if (d.xp === MED_XP && d.status === "taken" && out.slot) out.xp = MED_XP;
   return out;
 }
 
@@ -180,4 +189,85 @@ export function cleanMeds(x: unknown): MedLog | undefined {
   const doses = Array.isArray(m.doses) ? m.doses.map(cleanDose).filter((v): v is Dose => v !== null) : [];
   const nextId = Math.max(typeof m.nextId === "number" ? m.nextId : 1, ...list.map((v) => v.id + 1));
   return { on: m.on === true, nextId, list, doses };
+}
+
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+
+/** Whether a scheduled medicine is taken on this day. */
+function onDay(med: Medicine, day: string): boolean {
+  if (day < med.since) return false;
+  if (med.repeat === "weekdays") return weekday(day) >= 1 && weekday(day) <= 5;
+  if (med.repeat === "weekly") return weekday(day) === weekday(med.since);
+  return true;
+}
+
+const doseFor = (meds: MedLog, medId: number, day: string, slot: string) =>
+  meds.doses.find((d) => d.medId === medId && d.day === day && d.slot === slot);
+
+export interface DueDose {
+  med: Medicine;
+  slot: string;
+}
+
+/** Scheduled times that have come today ("HH:MM" now) and have nothing logged, earliest first. */
+export function dueNow(meds: MedLog | undefined, day: string, time: string): DueDose[] {
+  if (!meds?.on) return [];
+  const due: DueDose[] = [];
+  for (const med of meds.list) {
+    if (!med.active || med.kind !== "scheduled" || !onDay(med, day)) continue;
+    for (const slot of med.times ?? []) if (slot <= time && !doseFor(meds, med.id, day, slot)) due.push({ med, slot });
+  }
+  return due.sort((a, b) => a.slot.localeCompare(b.slot) || a.med.name.localeCompare(b.med.name));
+}
+
+export interface DoseInput {
+  medId: number;
+  status: Dose["status"];
+  at: number;
+  day: string;
+  /** The scheduled time this dose is for; leave out for as-needed. */
+  slot?: string;
+}
+
+/**
+ * Logs a dose and says how much XP it earned. A scheduled time holds one entry: logging it again
+ * replaces it (a skip can become taken later), and earns XP only the first time it's taken.
+ */
+export function logDose(meds: MedLog, input: DoseInput): { meds: MedLog; xp: number } {
+  const med = meds.list.find((m) => m.id === input.medId);
+  if (!med) throw new Error("That medicine isn't on the list.");
+  const scheduled = med.kind === "scheduled" && input.slot !== undefined && (med.times ?? []).includes(input.slot);
+  const old = scheduled && input.slot ? doseFor(meds, med.id, input.day, input.slot) : undefined;
+  const earned = old?.xp ?? 0;
+  const xp = scheduled && input.status === "taken" && earned === 0 ? MED_XP : 0;
+  const dose: Dose = { at: input.at, day: input.day, medId: med.id, status: input.status };
+  if (scheduled && input.slot) dose.slot = input.slot;
+  if (xp || (earned && input.status === "taken")) dose.xp = xp || earned;
+  const rest = meds.doses.filter((d) => d !== old);
+  // A taken dose that becomes "skipped" keeps no XP: give it back.
+  const back = old && input.status === "skipped" ? -earned : 0;
+  return { meds: { ...meds, doses: [dose, ...rest].sort((a, b) => b.at - a.at) }, xp: xp + back };
+}
+
+/** Removes a dose (by when it was logged and which medicine) and gives back the XP it earned. */
+export function undoDose(meds: MedLog, at: number, medId: number): { meds: MedLog; xp: number } {
+  const dose = meds.doses.find((d) => d.at === at && d.medId === medId);
+  if (!dose) return { meds, xp: 0 };
+  return { meds: { ...meds, doses: meds.doses.filter((d) => d !== dose) }, xp: -(dose.xp ?? 0) };
+}
+
+/** The most recent dose of this medicine marked taken, if any. */
+export const lastTaken = (meds: MedLog | undefined, medId: number): Dose | undefined =>
+  meds?.doses.filter((d) => d.medId === medId && d.status === "taken").sort((a, b) => b.at - a.at)[0];
+
+const plural = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"} ago`;
+
+/** "just now", "45 minutes ago", "3 hours ago", "2 days ago": a fact, with no judgment attached. */
+export function ago(now: number, at: number): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return plural(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return plural(hours, "hour");
+  return plural(Math.floor(hours / 24), "day");
 }

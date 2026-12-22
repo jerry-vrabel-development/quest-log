@@ -15,6 +15,7 @@ import {
   type Medicine,
 } from "../core/medicine";
 import { $, el } from "./dom";
+import { render } from "./render";
 import { S, save, today } from "./store";
 import { onSynced } from "./sync";
 import { tell } from "./toast";
@@ -101,6 +102,7 @@ function item(med: Medicine): HTMLLIElement {
 
 /** Draws the Medicine section of Settings. */
 export function showMeds(): void {
+  render(); // the 💊 Medicine button and the due card follow the list
   const on = S.meds?.on === true;
   input("#medOn").checked = on;
   $("#medItems").hidden = !on;

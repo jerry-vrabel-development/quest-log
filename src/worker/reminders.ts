@@ -1,4 +1,6 @@
-// The reminder cron: every 5 minutes, queue due reminders once and wake each device with a push.
+// The reminder cron: every 5 minutes, queue due reminders (quests, and nameless private ones) once
+// and wake each device with a push.
+import { duePrivateReminders } from "../core/privateReminders";
 import { dueReminders } from "../core/reminders";
 import { upgradeState } from "../core/state";
 import type { State } from "../core/types";
@@ -21,7 +23,9 @@ export async function runReminders(
       continue;
     }
     let fresh = 0;
-    for (const r of dueReminders(state, u.tz || DEFAULT_TZ, now)) {
+    const tz = u.tz || DEFAULT_TZ;
+    // Private reminders carry only fixed words: what they're for stays in the sealed half.
+    for (const r of [...dueReminders(state, tz, now), ...duePrivateReminders(state, tz, now)]) {
       if (!(await markSent(env.DB, u.id, r.key, now))) continue; // already sent
       await enqueue(env.DB, u.id, { title: r.title, body: r.body, tag: r.key }, now);
       fresh++;

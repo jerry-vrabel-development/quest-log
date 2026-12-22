@@ -3,6 +3,7 @@ import type { Extras } from "./checkin";
 import type { Rollups } from "./rollup";
 
 import type { MedLog } from "./medicine";
+import type { PrivateReminder } from "./privateReminders";
 
 export const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"] as const;
 export type Repeat = (typeof REPEATS)[number];
@@ -148,6 +149,8 @@ export interface State {
   checkinXp?: Record<string, number>;
   /** The medicine log (design note 0003): sealed whole, even whether it's on. */
   meds?: MedLog;
+  /** Nameless reminders the server can send (src/core/privateReminders.ts). Readable: times only. */
+  privateReminders?: PrivateReminder[];
 }
 
 /** "Today" and "now" for a rule that records something. */

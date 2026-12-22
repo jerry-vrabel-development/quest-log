@@ -52,3 +52,22 @@ describe("runReminders with older saved data", () => {
     expect(await runReminders(env, NINE_AM_CHICAGO + 86_400_000, push)).toEqual({ users: 1, queued: 1 });
   });
 });
+
+describe("runReminders with private reminders (medicine, design note 0003)", () => {
+  it("sends the same nameless words at the time, once, alongside quest reminders", async () => {
+    const state = emptyState({
+      quests: [quest(1, { name: "Walk", due: "2026-10-22" })],
+      privateReminders: [{ id: "r7", time: "09:00", repeat: "daily" }],
+    });
+    await env.DB.prepare("UPDATE users SET state = ?").bind(JSON.stringify(state)).run();
+    expect(await runReminders(env, NINE_AM_CHICAGO, push)).toEqual({ users: 1, queued: 2 });
+    expect(await runReminders(env, NINE_AM_CHICAGO + 5 * 60_000, push)).toEqual({ users: 1, queued: 0 });
+    const rows = (await env.DB.prepare("SELECT title, body, tag FROM outbox ORDER BY tag").all()).results;
+    expect(rows).toContainEqual({
+      title: "Quest Log reminder",
+      body: "Open Quest Log to see it.",
+      tag: "p-r7@2026-10-22",
+    });
+    expect(push).toHaveBeenCalledOnce();
+  });
+});

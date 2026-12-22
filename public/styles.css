@@ -2284,3 +2284,86 @@ a.moment-link-card:focus-visible {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* The medicine log (design note 0003). */
+dialog .set-check,
+#medDialog .med-kind label {
+  flex-direction: row;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+dialog .set-check input,
+#medDialog .med-kind input {
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.set-check {
+  margin-top: 6px;
+}
+.med-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.med-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.med-schedule[hidden] {
+  display: none;
+}
+.med-list[hidden] {
+  display: none;
+}
+.med-stopped {
+  color: var(--muted);
+}
+
+/* Doses (design note 0003, part 2): the due card and the Medicine dialog. Words, never color alone. */
+.med-due {
+  flex-direction: column;
+  align-items: stretch;
+}
+.med-due-list,
+.med-slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.med-due-list li,
+.med-slots li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.med-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.med-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.med-item h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.med-item p {
+  margin: 0;
+}

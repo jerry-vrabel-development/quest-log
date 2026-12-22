@@ -3,6 +3,8 @@ import { addDays, localYmd } from "./dates";
 import { restoreDropped } from "./restore";
 import { cleanArchived } from "./archive";
 import { cleanCheckinXp, cleanRollups } from "./rollup";
+import { cleanMeds } from "./medicine";
+import { cleanPrivateReminders } from "./privateReminders";
 import { DEFAULT_XP } from "./rules";
 import { REPEATS, type LogEvent, type Quest, type Repeat, type State } from "./types";
 
@@ -120,6 +122,12 @@ export function upgradeState(input: unknown): State {
   if (S.rollups !== undefined) out.rollups = cleanRollups(S.rollups);
   if (S.archived !== undefined) out.archived = cleanArchived(S.archived);
   if (S.checkinXp !== undefined) out.checkinXp = cleanCheckinXp(S.checkinXp);
+  if (S.meds !== undefined) {
+    const meds = cleanMeds(S.meds);
+    if (meds) out.meds = meds;
+    else delete out.meds;
+  }
+  if (S.privateReminders !== undefined) out.privateReminders = cleanPrivateReminders(S.privateReminders);
   out.log = restoreDropped(out);
   return out;
 }

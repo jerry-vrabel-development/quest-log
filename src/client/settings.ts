@@ -1,6 +1,7 @@
 /** Settings dialog: theme, calendar export, backup / restore, reset. */
 import { keepArchives, readArchives } from "./archive";
 import { DEMO, resetDemo } from "./demo";
+import { initMedicine, showMeds } from "./medicine";
 import { splitBackup, withArchives } from "../core/archive";
 import { historyCsv, logRoom } from "../core/history";
 import { buildIcs } from "../core/ics";
@@ -138,6 +139,7 @@ export function initSettings(): void {
   $("#settingsBtn").onclick = () => {
     updateNotifUI();
     showTags();
+    showMeds();
     showHistoryRoom();
     $<HTMLDialogElement>("#settings").showModal();
   };
@@ -166,6 +168,7 @@ export function initSettings(): void {
     }
     download(buildIcs(qs), "quest-log.ics", "text/calendar");
   };
+  initMedicine();
   $("#exportBtn").onclick = () => void exportBackup();
   $("#historyBtn").onclick = () => void downloadHistory();
   $("#importBtn").onclick = () => {

@@ -10,6 +10,7 @@ import { setQuestDone } from "./actions";
 import { $, el, fmtDue, REPEAT_LABEL } from "./dom";
 import { openEditor } from "./editor";
 import { renderJourney } from "./journey";
+import { showMedDue } from "./medicineDoses";
 import { inviteCard } from "./moments";
 import { updateNotifUI } from "./reminders";
 import { S, saveLocal, today } from "./store";
@@ -180,4 +181,5 @@ export function render(): void {
   else if (view === "loot") renderLoot(box);
   else renderJourney(box, t);
   updateNotifUI();
+  showMedDue();
 }

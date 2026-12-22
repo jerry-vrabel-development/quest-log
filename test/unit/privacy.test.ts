@@ -1,4 +1,6 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { saveMedicine, withReminders } from "../../src/core/medicine";
 import { addNote } from "../../src/core/memories";
 import { addMoment } from "../../src/core/moments";
 import { isPrivateBundle, mergeState, splitState } from "../../src/core/privacy";
@@ -83,5 +85,69 @@ describe("sealed check-in XP of rolled-up months (PR 6)", () => {
     expect(JSON.stringify(shared)).not.toContain("2025-01-15");
     expect(secret.checkinXp).toEqual({ "2025-01-15": 5 });
     expect(mergeState(shared, secret).checkinXp).toEqual({ "2025-01-15": 5 });
+  });
+});
+
+describe("the medicine log (design note 0003)", () => {
+  const meds = saveMedicine(
+    undefined,
+    { name: "Lisinopril", dose: "10 mg", kind: "scheduled", times: ["08:00"], repeat: "daily", note: "with food" },
+    day,
+  );
+
+  it("is sealed whole, even whether it's turned on, and comes back on merge", () => {
+    const S = emptyState({ meds });
+    const { shared, secret } = splitState(S);
+    const text = JSON.stringify(shared);
+    for (const secretWord of ["Lisinopril", "10 mg", "with food", "meds"]) expect(text).not.toContain(secretWord);
+    expect(secret.meds).toEqual(meds);
+    expect(mergeState(shared, secret).meds).toEqual(meds);
+  });
+
+  it("never leaves the shared part, whatever the names say", async () => {
+    await fc.assert(
+      fc.property(
+        fc.string({ minLength: 3, maxLength: 30 }).filter((s) => /\w{3}/.test(s)),
+        fc.string({ maxLength: 20 }),
+        (name, dose) => {
+          const marked = `${name}#rx`;
+          const S = emptyState({
+            meds: saveMedicine(
+              undefined,
+              { name: marked, dose, kind: "asNeeded", times: [], repeat: "daily", note: "" },
+              day,
+            ),
+          });
+          expect(JSON.stringify(splitState(S).shared)).not.toContain("#rx");
+        },
+      ),
+    );
+  });
+});
+
+describe("private reminders (design note 0003, part 3)", () => {
+  it("the readable half has the reminder times and nothing else about the medicine", () => {
+    const meds = saveMedicine(
+      undefined,
+      {
+        name: "Lisinopril",
+        dose: "10 mg",
+        kind: "scheduled",
+        times: ["08:00"],
+        repeat: "daily",
+        note: "",
+        remind: true,
+      },
+      day,
+    );
+    let n = 0;
+    const r = withReminders(meds, () => `id${String(++n)}`);
+    const S = emptyState({ meds: r.meds, privateReminders: r.privateReminders });
+    const { shared, secret } = splitState(S);
+    expect(shared.privateReminders).toEqual([{ id: "id1", time: "08:00", repeat: "daily" }]);
+    const text = JSON.stringify(shared);
+    for (const word of ["Lisinopril", "10 mg", "reminderIds", "1@08:00"]) expect(text).not.toContain(word);
+    expect(secret.meds?.reminderIds).toEqual({ "1@08:00": "id1" });
+    expect(mergeState(shared, secret).privateReminders).toEqual(r.privateReminders);
   });
 });

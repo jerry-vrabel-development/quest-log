@@ -45,13 +45,16 @@
         <li>
           <strong>Encrypted on your device, unreadable to the server:</strong> check-ins (mood, anxiety, energy, body,
           focus, sleep and pain notes, pictures), your notes from past you, and moments (captions, titles, links, and
-          the photo, video, song and recording files themselves), and the yearly archive that keeps your full history
-          once it's more than a year old. They're sealed with AES-256-GCM using a key made from your sync code, which
-          never leaves your device.
+          the photo, video, song and recording files themselves), the medicine log if you turn it on (names, doses,
+          notes, and even whether it's on), and the yearly archive that keeps your full history once it's more than a
+          year old. They're sealed with AES-256-GCM using a key made from your sync code, which never leaves your
+          device.
         </li>
         <li>
           <strong>Readable by the server, so features work:</strong> quests (names, tiny steps, schedules), XP, loot,
           badges and the days you were active. Push reminders need quest times, and the Claude connector needs quests.
+          Medicine reminders are kept as times only (like "8:00 AM, every day"), with nothing saying what they're for,
+          and the notification says only "Quest Log reminder".
         </li>
         <li>The server knows your account only by a one-way hash of your sync code, not the code itself.</li>
         <li>
@@ -69,7 +72,7 @@
       <p>
         The Quest Log connector lets Claude read and change your quests and log check-ins for you. A check-in Claude
         logs sits on the server unencrypted only until your device next syncs; then it's sealed like the rest. Claude
-        can't read your older, encrypted check-ins, notes or moments.
+        can't read your older, encrypted check-ins, notes or moments, or anything in the medicine log.
       </p>
 
       <h2>Who else is involved</h2>
@@ -97,6 +100,7 @@
         </li>
         <li>
           <strong>Delete anything one at a time:</strong> check-ins, notes and moments can each be deleted in Journey.
+          Settings → Medicine → Delete medicine data removes the whole medicine log.
         </li>
       </ul>
 

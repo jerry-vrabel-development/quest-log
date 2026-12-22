@@ -40,6 +40,7 @@
         <div class="hud-row stats"><span id="streak"></span><span id="today-count"></span></div>
         <div class="hud-actions">
           <button class="log-btn" id="logBtn" type="button">📝 Log</button>
+          <button class="log-btn" id="medBtn" type="button" hidden>💊 Medicine</button>
           <button class="freeze" id="freeze">🎲 Frozen? Roll for one tiny step, 2 minutes (+5 XP)</button>
         </div>
       </section>
@@ -64,6 +65,11 @@
           ><button class="btn small" id="backupNow">Back up now</button></span
         >
       </div>
+
+      <section id="medDue" class="banner med-due" aria-labelledby="medDueTitle" hidden>
+        <h2 id="medDueTitle" class="visually-hidden">Medicine due</h2>
+        <ul id="medDueList" class="med-due-list"></ul>
+      </section>
 
       <nav class="tabs-nav" aria-label="Views">
         <div class="tabs" role="tablist" aria-label="Views">
@@ -412,6 +418,71 @@
       </form>
     </dialog>
 
+    <!-- Logging doses (design note 0003, part 2) -->
+    <dialog id="medLogDialog" aria-labelledby="medLogTitle">
+      <form method="dialog">
+        <h2 id="medLogTitle">Medicine</h2>
+        <p class="hint">Shows only what you logged. It isn't medical advice.</p>
+        <div id="medLogList" class="med-log-list"></div>
+        <div class="ed-actions">
+          <span class="spacer"></span>
+          <button value="close" class="btn">Done</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- A medicine, from Settings (design note 0003) -->
+    <dialog id="medDialog" aria-labelledby="medTitle">
+      <form method="dialog" id="medForm">
+        <h2 id="medTitle">Add medicine</h2>
+        <label>Name<input id="medName" maxlength="80" autocomplete="off" /></label>
+        <label
+          >Dose <span class="hint">(optional, as on the label)</span
+          ><input id="medDose" maxlength="40" placeholder="e.g. 2 tablets"
+        /></label>
+        <fieldset class="share-choice med-kind">
+          <legend>When do you take it?</legend>
+          <label><input type="radio" name="medKind" value="scheduled" /> On a schedule (prescribed)</label>
+          <label><input type="radio" name="medKind" value="asNeeded" checked /> As needed</label>
+        </fieldset>
+        <div class="med-schedule" id="medSchedule" hidden>
+          <fieldset class="med-times">
+            <legend>Times <span class="hint">(one or more)</span></legend>
+            <div class="row2">
+              <label>Time 1<input type="time" id="medTime1" /></label>
+              <label>Time 2<input type="time" id="medTime2" /></label>
+            </div>
+            <div class="row2">
+              <label>Time 3<input type="time" id="medTime3" /></label>
+              <label>Time 4<input type="time" id="medTime4" /></label>
+            </div>
+          </fieldset>
+          <label class="set-check med-remind"
+            ><input type="checkbox" id="medRemind" checked /> Remind me at these times</label
+          >
+          <p class="hint">
+            The notification says only "Quest Log reminder". The server knows the times, not what they're for.
+          </p>
+          <label
+            >How often<select id="medRepeat">
+              <option value="daily">Every day</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="weekly">Every week</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Note <span class="hint">(optional)</span><input id="medNote" maxlength="120" placeholder="e.g. with food"
+        /></label>
+        <p class="moment-error" id="medError" role="alert"></p>
+        <div class="ed-actions">
+          <span class="spacer"></span>
+          <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
+          <button type="button" class="btn" id="medSave">Save</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- Settings -->
     <dialog id="settings">
       <form method="dialog">
@@ -531,6 +602,25 @@
             <p class="hint set-msg" id="tagsMsg" role="status" aria-live="polite"></p>
           </div>
           <ul class="tag-manage" id="tagsList"></ul>
+        </div>
+        <div class="set-block" id="medBox">
+          <div>
+            <b>Medicine</b>
+            <p class="hint">
+              A private log of what you take. Sealed like your check-ins. It isn't medical advice: it only shows what
+              you logged.
+            </p>
+            <label class="set-check"><input type="checkbox" id="medOn" /> Keep a medicine log</label>
+            <p class="hint set-msg" id="medMsg" role="status" aria-live="polite"></p>
+          </div>
+          <div class="med-list" id="medItems" hidden>
+            <p class="hint" id="medEmpty">No medicines yet. Add one to start your log.</p>
+            <ul class="tag-manage" id="medList"></ul>
+            <div class="btns">
+              <button type="button" class="btn small" id="medAdd">Add medicine</button>
+              <button type="button" class="btn small ghost danger" id="medDelete">Delete medicine data</button>
+            </div>
+          </div>
         </div>
         <div class="set-row">
           <div>

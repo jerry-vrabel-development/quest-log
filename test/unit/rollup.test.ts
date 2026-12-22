@@ -273,3 +273,19 @@ describe("compactMonth (PR 6)", () => {
     expect(compactMonth(C, "2025-12", TODAY)).toEqual(C); // nothing left to trim: the same
   });
 });
+
+describe("dose XP in the day totals (medicine part 4)", () => {
+  it("counts each day's dose XP, on the device only, without touching quests", async () => {
+    const { saveMedicine, logDose, MED_XP } = await import("../../src/core/medicine");
+    const m0 = saveMedicine(
+      undefined,
+      { name: "P", dose: "", kind: "scheduled", times: ["08:00"], repeat: "daily", note: "" },
+      "2026-12-01",
+    );
+    const meds = logDose(m0, { medId: 1, slot: "08:00", status: "taken", at: 1, day: "2026-12-20" }).meds;
+    const t = dayTotals({ log: [], meds }).get("2026-12-20");
+    expect(t?.xp).toBe(MED_XP);
+    expect(t?.quests).toBe(0);
+    expect(dayTotals({ log: [] }).get("2026-12-20")).toBeUndefined();
+  });
+});

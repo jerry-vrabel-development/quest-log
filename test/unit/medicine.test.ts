@@ -6,6 +6,8 @@ import {
   ago,
   cleanMeds,
   dueNow,
+  medSummary,
+  medXpByDay,
   lastTaken,
   logDose,
   undoDose,
@@ -305,5 +307,67 @@ describe("ago", () => {
     expect(ago(now, now - 3 * 60 * min - 20 * min)).toBe("3 hours ago");
     expect(ago(now, now - 30 * 60 * min)).toBe("1 day ago");
     expect(ago(now, now - 5 * 24 * 60 * min)).toBe("5 days ago");
+  });
+});
+
+describe("medSummary (part 4): the last 30 days in words, never a grade", () => {
+  const today = "2026-12-21"; // Monday
+  const at = (day: string, hhmm: string) => Date.parse(`${day}T${hhmm}:00`);
+  const base = saveMedicine(
+    saveMedicine(undefined, { ...pill, times: ["08:00", "20:00"] }, "2026-12-19"),
+    aspirin,
+    "2026-12-01",
+  );
+  const take = (
+    m: MedLog,
+    medId: number,
+    day: string,
+    slot: string | undefined,
+    status: "taken" | "skipped" = "taken",
+  ) => logDose(m, { medId, slot, status, at: at(day, slot ?? "12:00"), day }).meds;
+
+  it("counts scheduled times that have come, taken, skipped and not logged", () => {
+    let m = take(base, 1, "2026-12-19", "08:00");
+    m = take(m, 1, "2026-12-19", "20:00", "skipped");
+    m = take(m, 1, "2026-12-20", "08:00");
+    m = take(m, 1, "2026-12-21", "08:00");
+    // Dec 19, 20 (2 each) and Dec 21 08:00 have come by 09:00 today: 5 times.
+    const lines = medSummary(m, today, "09:00");
+    expect(lines.find((l) => l.med.id === 1)?.text).toBe("Taken 3 of 5 scheduled times · 1 skipped · 1 not logged");
+  });
+
+  it("as-needed: how many times, on how many days", () => {
+    let m = take(base, 2, "2026-12-10", undefined);
+    m = take(m, 2, "2026-12-10", undefined);
+    m = take(m, 2, "2026-12-15", undefined);
+    expect(medSummary(m, today, "09:00").find((l) => l.med.id === 2)?.text).toBe("Taken 3 times on 2 days");
+    expect(medSummary(base, today, "09:00").find((l) => l.med.id === 2)?.text).toBe("Not taken in the last 30 days");
+  });
+
+  it("leaves out doses older than 30 days", () => {
+    const m = take(base, 2, "2026-11-01", undefined);
+    expect(medSummary(m, today, "09:00").find((l) => l.med.id === 2)?.text).toBe("Not taken in the last 30 days");
+  });
+
+  it("a stopped medicine shows only what was logged, never 'not logged' (it has no stop date)", () => {
+    const m = setActive(take(base, 1, "2026-12-19", "08:00"), 1, false);
+    expect(medSummary(m, today, "09:00").find((l) => l.med.id === 1)?.text).toBe("Taken 1 time · stopped");
+    expect(medSummary(setActive(base, 1, false), today, "09:00").find((l) => l.med.id === 1)).toBeUndefined();
+  });
+
+  it("is empty with the log off", () => {
+    expect(medSummary({ ...base, on: false }, today, "09:00")).toEqual([]);
+    expect(medSummary(undefined, today, "09:00")).toEqual([]);
+  });
+});
+
+describe("medXpByDay (part 4)", () => {
+  it("adds up the XP each day's doses earned", () => {
+    const m0 = saveMedicine(undefined, { ...pill, times: ["08:00", "20:00"] }, "2026-12-01");
+    let m = logDose(m0, { medId: 1, slot: "08:00", status: "taken", at: 1, day: "2026-12-20" }).meds;
+    m = logDose(m, { medId: 1, slot: "20:00", status: "taken", at: 2, day: "2026-12-20" }).meds;
+    m = logDose(m, { medId: 1, slot: "08:00", status: "skipped", at: 3, day: "2026-12-21" }).meds;
+    expect(medXpByDay(m)).toEqual(new Map([["2026-12-20", 2 * MED_XP]]));
+    expect(medXpByDay(undefined)).toEqual(new Map());
   });
 });

@@ -5,6 +5,7 @@
  * from the log: that happens only once a month is rolled up and archived (a later step).
  */
 import { splitWins } from "./report";
+import { medXpByDay } from "./medicine";
 import type { State } from "./types";
 
 /** Months kept in full detail; older ones can be rolled up. */
@@ -116,7 +117,7 @@ export function checkinXpOf(log: State["log"], month: string): Record<string, nu
  * Every day's totals: rolled-up months from their rollup plus their sealed check-in XP, the rest
  * from the log (never both).
  */
-export function dayTotals(S: Pick<State, "log" | "rollups" | "checkinXp">): Map<string, DayTotals> {
+export function dayTotals(S: Pick<State, "log" | "rollups" | "checkinXp" | "meds">): Map<string, DayTotals> {
   const rolled = fromRollup(S);
   const out = new Map<string, DayTotals>();
   for (const [month, r] of Object.entries(S.rollups ?? {}))
@@ -128,6 +129,13 @@ export function dayTotals(S: Pick<State, "log" | "rollups" | "checkinXp">): Map<
     out.set(day, t);
   }
   for (const e of [...S.log].reverse()) add(out, e); // oldest first; months in the log are never in `rolled`
+  // Dose XP (medicine): never in the log or a rollup, so it's added for every day. Sealed, so only
+  // the device has it; the server's totals (Claude's summaries) leave it out.
+  for (const [day, xp] of medXpByDay(S.meds)) {
+    const t = out.get(day) ?? blank();
+    t.xp += xp;
+    out.set(day, t);
+  }
   return out;
 }
 

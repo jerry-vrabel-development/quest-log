@@ -6,6 +6,7 @@
  * keeps what you enter and shows what you logged.
  */
 
+import { addDays } from "./dates";
 import type { PrivateReminder } from "./privateReminders";
 
 export const MED_REPEATS = ["daily", "weekdays", "weekly"] as const;
@@ -317,4 +318,74 @@ export function ago(now: number, at: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return plural(hours, "hour");
   return plural(Math.floor(hours / 24), "day");
+}
+
+/** How far back Journey's medicine section looks. */
+export const SUMMARY_DAYS = 30;
+
+const times = (n: number, word = "time") => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+
+export interface MedSummaryLine {
+  med: Medicine;
+  text: string;
+}
+
+/**
+ * Each medicine over the last 30 days, in words: what was taken, skipped and (for a schedule)
+ * not logged, counting only scheduled times that have come by `now` ("HH:MM") today. It states
+ * counts and never grades. A stopped medicine has no stop date, so it shows only what was logged.
+ */
+export function medSummary(meds: MedLog | undefined, today: string, now: string): MedSummaryLine[] {
+  if (!meds?.on) return [];
+  const from = addDays(today, 1 - SUMMARY_DAYS);
+  const inRange = (d: Dose) => d.day >= from && d.day <= today;
+  const out: MedSummaryLine[] = [];
+  for (const med of meds.list) {
+    const doses = meds.doses.filter((d) => d.medId === med.id && inRange(d));
+    const taken = doses.filter((d) => d.status === "taken");
+    if (!med.active) {
+      if (doses.length) out.push({ med, text: `Taken ${times(taken.length)} · stopped` });
+      continue;
+    }
+    if (med.kind === "asNeeded") {
+      const days = new Set(taken.map((d) => d.day)).size;
+      out.push({
+        med,
+        text:
+          taken.length ?
+            `Taken ${times(taken.length)} on ${times(days, "day")}`
+          : `Not taken in the last ${String(SUMMARY_DAYS)} days`,
+      });
+      continue;
+    }
+    let due = 0;
+    let tookCount = 0;
+    let skipped = 0;
+    for (let day = from > med.since ? from : med.since; day <= today; day = addDays(day, 1)) {
+      if (!onDay(med, day)) continue;
+      for (const slot of med.times ?? []) {
+        if (day === today && slot > now) continue;
+        due++;
+        const d = doseFor(meds, med.id, day, slot);
+        if (d?.status === "taken") tookCount++;
+        else if (d?.status === "skipped") skipped++;
+      }
+    }
+    if (!due) {
+      out.push({ med, text: "Nothing scheduled yet" });
+      continue;
+    }
+    const parts = [`Taken ${String(tookCount)} of ${times(due, "scheduled time")}`];
+    if (skipped) parts.push(`${String(skipped)} skipped`);
+    if (due - tookCount - skipped > 0) parts.push(`${String(due - tookCount - skipped)} not logged`);
+    out.push({ med, text: parts.join(" · ") });
+  }
+  return out;
+}
+
+/** XP earned by doses, by day: Journey's day totals add it on the device (the server never sees doses). */
+export function medXpByDay(meds: MedLog | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const d of meds?.doses ?? []) if (d.xp) out.set(d.day, (out.get(d.day) ?? 0) + d.xp);
+  return out;
 }

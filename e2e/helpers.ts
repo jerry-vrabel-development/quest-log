@@ -73,3 +73,10 @@ export async function waitForOfflineReady(page: Page): Promise<string> {
     .not.toBe("");
   return shell;
 }
+
+/** Turns the medicine log on from Settings: the checkbox asks first, and "Turn on" agrees. */
+export async function turnOnMeds(page: Page): Promise<void> {
+  await page.getByRole("checkbox", { name: "Keep a medicine log" }).click();
+  await page.locator("#medConsent").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("checkbox", { name: "Keep a medicine log" })).toBeChecked();
+}

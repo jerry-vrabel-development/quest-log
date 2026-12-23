@@ -465,6 +465,28 @@
       </form>
     </dialog>
 
+    <!-- Asked each time the medicine log is turned on (issue #67, note 0004) -->
+    <dialog id="medConsent" aria-labelledby="medConsentTitle">
+      <form method="dialog">
+        <h2 id="medConsentTitle">Keep a medicine log?</h2>
+        <p>Quest Log will keep the medicines you add and the doses you log, on this device.</p>
+        <ul class="consent-list">
+          <li>
+            With Sync on, they're encrypted on this device before they leave it, so the server can't read them.
+            Reminders reach the server as times only.
+          </li>
+          <li>They're never shared or sold, and Claude can't see them.</li>
+          <li>Turn it off any time, or delete it all in Settings → Medicine.</li>
+        </ul>
+        <p class="hint">It isn't medical advice. <a href="privacy.html">How Quest Log handles health data</a></p>
+        <div class="ed-actions">
+          <button value="cancel" class="btn ghost">Cancel</button>
+          <span class="spacer"></span>
+          <button value="on" class="btn">Turn on</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- A medicine, from Settings (design note 0003) -->
     <dialog id="medDialog" aria-labelledby="medTitle">
       <form method="dialog" id="medForm">

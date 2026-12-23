@@ -2408,3 +2408,11 @@ dialog .set-check input,
     margin: 0;
   }
 }
+
+/* Asking before the medicine log turns on (note 0004). */
+.consent-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 6px;
+}

@@ -1,5 +1,6 @@
 // The medicine log (design note 0003), part 3: reminders that never say what they're for.
 import { expect, test, type Page } from "@playwright/test";
+import { turnOnMeds } from "./helpers";
 
 const DAY = "2026-12-21"; // a Monday
 
@@ -36,7 +37,7 @@ const saved = (page: Page) =>
 async function addScheduled(page: Page, name: string, remind = true) {
   await page.getByRole("button", { name: "Settings" }).click();
   const on = page.getByRole("checkbox", { name: "Keep a medicine log" });
-  if (!(await on.isChecked())) await on.check();
+  if (!(await on.isChecked())) await turnOnMeds(page);
   await page.getByRole("button", { name: "Add medicine" }).click();
   const dlg = page.locator("#medDialog");
   await dlg.getByLabel("Name").fill(name);
@@ -75,7 +76,7 @@ test("reminders go away when turned off for a medicine, when it's stopped, or wh
   expect(((await saved(page)).privateReminders as { time: string }[]).map((r) => r.time)).toEqual(["08:00", "20:00"]);
   await page.getByRole("checkbox", { name: "Keep a medicine log" }).uncheck();
   expect((await saved(page)).privateReminders).toEqual([]);
-  await page.getByRole("checkbox", { name: "Keep a medicine log" }).check();
+  await turnOnMeds(page);
   await page.getByRole("button", { name: "Edit Lisinopril" }).click();
   await page
     .locator("#medDialog")

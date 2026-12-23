@@ -132,8 +132,20 @@ export function showMeds(): void {
 export function initMedicine(): void {
   onSynced(showMeds); // a linked device's log can arrive while Settings is open
   input("#medOn").onchange = () => {
-    commit({ ...(S.meds ?? emptyMeds()), on: input("#medOn").checked });
+    if (!input("#medOn").checked) {
+      commit({ ...(S.meds ?? emptyMeds()), on: false });
+      return;
+    }
+    // Turning it on asks first (consent, note 0004). It stays off unless "Turn on" is chosen.
+    input("#medOn").checked = false;
+    const ask = $<HTMLDialogElement>("#medConsent");
+    ask.returnValue = "";
+    ask.showModal();
   };
+  $<HTMLDialogElement>("#medConsent").addEventListener("close", () => {
+    if ($<HTMLDialogElement>("#medConsent").returnValue === "on") commit({ ...(S.meds ?? emptyMeds()), on: true });
+    input("#medOn").focus();
+  });
   $("#medAdd").onclick = () => {
     openForm();
   };

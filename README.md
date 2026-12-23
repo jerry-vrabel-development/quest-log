@@ -246,6 +246,10 @@ npx wrangler secret put VAPID_PRIVATE_JWK --env staging
 
 Then connect the `quest-log-staging` Worker to this repository in the Cloudflare dashboard (Settings → Build), with `dev` as its production branch and `npx wrangler deploy --env staging` as the deploy command. After that, every merge into `dev` deploys staging.
 
+## If something goes wrong
+
+A leak, a break-in or a lost key: follow [`docs/security-incident.md`](docs/security-incident.md). It covers stopping the leak, what the server can and can't read, who may need to be told, and how to tell people inside the app (Quest Log has no email addresses).
+
 ## Local development
 
 ```bash

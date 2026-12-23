@@ -24,6 +24,7 @@ test.beforeEach(async ({ page }) => {
 
 test("push: an empty push shows the waiting notifications from the outbox", async ({ page, browserName }, info) => {
   test.skip(browserName !== "chromium", "Delivering a push message needs the Chrome DevTools Protocol (Chromium only)");
+  test.setTimeout(45_000); // up to 20 s of waiting for the notification, plus the server and worker start
   const port = 4300 + info.parallelIndex;
   const origin = `http://localhost:${String(port)}`;
   const outbox = { items: [{ title: "Walk Bash", body: "Leash on, out the door", tag: "q-4" }] };
@@ -53,16 +54,35 @@ test("push: an empty push shows the waiting notifications from the outbox", asyn
       .toBe("activated");
 
     // The server's push carries no payload; the worker has to fetch what to show.
-    await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId: await registrationId, data: "" });
-
+    const deliver = async () =>
+      cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId: await registrationId, data: "" });
+    const shown = () =>
+      page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        return (await reg.getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag }));
+      });
+    // A push that reaches the worker always shows something (the outbox, or a generic nudge), so an
+    // empty list means DevTools dropped the delivery. On a busy machine it sometimes does (full runs on
+    // Jerry's laptop, Dec 21 and 23). Deliver again, at most twice, and record it so it's visible.
+    let deliveries = 1;
+    let lastSent = Date.now();
+    await deliver();
     await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const reg = await navigator.serviceWorker.ready;
-          return (await reg.getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag }));
-        }),
+      .poll(
+        async () => {
+          const now = await shown();
+          if (!now.length && deliveries < 3 && Date.now() - lastSent > 5000) {
+            deliveries++;
+            lastSent = Date.now();
+            await deliver();
+          }
+          return now;
+        },
+        { timeout: 20_000, message: "the worker should show the outbox's notifications" },
       )
       .toEqual(outbox.items);
+    if (deliveries > 1)
+      info.annotations.push({ type: "push redelivered", description: `${String(deliveries)} deliveries` });
   } finally {
     await stopServer(server);
   }

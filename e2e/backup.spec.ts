@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { logMood } from "./helpers";
+import { logMood, turnOnMeds } from "./helpers";
 
 /** A tiny 80×60 test photo. */
 const PHOTO = fileURLToPath(new URL("fixtures/lake.png", import.meta.url));
@@ -227,7 +227,7 @@ test("the medicine log reaches the server sealed, even whether it's on, and a li
   const phone = await device(browser, cloud);
   await turnOnSync(phone);
   await phone.getByRole("button", { name: "Settings" }).click();
-  await phone.getByRole("checkbox", { name: "Keep a medicine log" }).check();
+  await turnOnMeds(phone);
   await phone.getByRole("button", { name: "Add medicine" }).click();
   const dlg = phone.locator("#medDialog");
   await dlg.getByLabel("Name").fill("Lisinopril");
@@ -251,7 +251,7 @@ test("medicine reminders reach the server as times only, never the medicine", as
   const phone = await device(browser, cloud);
   await turnOnSync(phone);
   await phone.getByRole("button", { name: "Settings" }).click();
-  await phone.getByRole("checkbox", { name: "Keep a medicine log" }).check();
+  await turnOnMeds(phone);
   await phone.getByRole("button", { name: "Add medicine" }).click();
   const dlg = phone.locator("#medDialog");
   await dlg.getByLabel("Name").fill("Lisinopril");

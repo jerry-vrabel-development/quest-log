@@ -118,3 +118,23 @@ test("the privacy page is linked from Settings, readable, and passes axe", async
   await page.getByRole("link", { name: "← Back to Quest Log" }).click();
   await expect(page.getByRole("tab", { name: "Now" })).toBeVisible();
 });
+
+test("the privacy page says what health data it holds, how to keep it sealed, and how you'd hear of a problem", async ({
+  page,
+}) => {
+  await page.goto("/privacy.html");
+  const main = page.locator("main");
+  await expect(page.getByText(/^Last updated /)).toHaveText(
+    "Last updated December 23, 2026. Plain language, no fine print.",
+  );
+  await expect(page.getByRole("heading", { level: 2, name: "Consumer health data" })).toBeVisible();
+  // What counts, including the one place it isn't sealed.
+  await expect(main).toContainText("anything health-related you type into a quest");
+  await expect(main).toContainText(
+    "keep medicine and other health details in the medicine log or a check-in, not in a quest's name or tiny step",
+  );
+  await expect(main).toContainText("never sold, shared or used for ads");
+  // Quest Log has no email address for you, so a problem would be told in the app.
+  await expect(main).toContainText("Quest Log doesn't have your email address");
+  await expect(main).not.toContainText("we'd tell you promptly");
+});

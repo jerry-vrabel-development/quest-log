@@ -1,6 +1,7 @@
 // The medicine log (design note 0003), part 1: off by default, and a list of medicines in Settings.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { turnOnMeds } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -47,7 +48,7 @@ test("it's off until you turn it on, and says what it is", async ({ page }) => {
 test("medicines can be added, edited, stopped and started again, and stay after a reload", async ({ page }) => {
   await page.goto("/");
   await openSettings(page);
-  await medOn(page).check();
+  await turnOnMeds(page);
   await addMedicine(page, { name: "Lisinopril", dose: "10 mg", times: ["20:00", "08:00"] });
   await addMedicine(page, { name: "Aspirin", dose: "2 tablets" });
   const items = page.locator("#medItems li");
@@ -77,7 +78,7 @@ test("medicines can be added, edited, stopped and started again, and stay after 
 test("the form says what's missing, and Cancel saves nothing", async ({ page }) => {
   await page.goto("/");
   await openSettings(page);
-  await medOn(page).check();
+  await turnOnMeds(page);
   await page.getByRole("button", { name: "Add medicine" }).click();
   const dlg = dialog(page);
   await dlg.getByRole("button", { name: "Save", exact: true }).click();
@@ -95,11 +96,11 @@ test("turning it off hides the list and keeps it; Delete removes it for good", a
   page.on("dialog", (d) => void d.accept());
   await page.goto("/");
   await openSettings(page);
-  await medOn(page).check();
+  await turnOnMeds(page);
   await addMedicine(page, { name: "Aspirin" });
   await medOn(page).uncheck();
   await expect(page.locator("#medItems")).toBeHidden();
-  await medOn(page).check();
+  await turnOnMeds(page);
   await expect(page.locator("#medItems li")).toHaveText([/Aspirin/]);
 
   await page.getByRole("button", { name: "Delete medicine data" }).click();
@@ -107,14 +108,14 @@ test("turning it off hides the list and keeps it; Delete removes it for good", a
   await expect(page.locator("#medMsg")).toHaveText("Medicine data deleted.");
   await page.reload();
   await openSettings(page);
-  await medOn(page).check();
+  await turnOnMeds(page);
   await expect(page.locator("#medItems li")).toHaveCount(0);
 });
 
 test("the medicine section and form pass axe", async ({ page }) => {
   await page.goto("/");
   await openSettings(page);
-  await medOn(page).check();
+  await turnOnMeds(page);
   await addMedicine(page, { name: "Aspirin" });
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
   expect((await new AxeBuilder({ page }).include("#medBox").withTags(tags).analyze()).violations).toEqual([]);
@@ -123,4 +124,40 @@ test("the medicine section and form pass axe", async ({ page }) => {
     .getByRole("radio", { name: /On a schedule/ })
     .check();
   expect((await new AxeBuilder({ page }).include("#medDialog").withTags(tags).analyze()).violations).toEqual([]);
+});
+
+test("turning it on asks first, says what's kept and where, and Cancel keeps it off", async ({ page }) => {
+  await page.goto("/");
+  await openSettings(page);
+  await medOn(page).click();
+  const ask = page.locator("#medConsent");
+  await expect(ask.getByRole("heading", { name: "Keep a medicine log?" })).toBeVisible();
+  await expect(ask).toContainText("the medicines you add and the doses you log");
+  await expect(ask).toContainText("encrypted on this device before they leave it");
+  await expect(ask).toContainText("Reminders reach the server as times only");
+  await expect(ask).toContainText("never shared or sold");
+  await expect(ask).toContainText("It isn't medical advice");
+  await expect(ask.getByRole("link", { name: "How Quest Log handles health data" })).toHaveAttribute(
+    "href",
+    "privacy.html",
+  );
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+  expect((await new AxeBuilder({ page }).include("#medConsent").withTags(tags).analyze()).violations).toEqual([]);
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeHidden();
+  await expect(medOn(page)).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Add medicine" })).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("quest-log-v2") ?? "{}").meds)).toBeUndefined();
+  // Escape is the same as Cancel.
+  await medOn(page).click();
+  await page.keyboard.press("Escape");
+  await expect(ask).toBeHidden();
+  await expect(medOn(page)).not.toBeChecked();
+  await expect(page.locator("#settings")).toBeVisible();
+  // Turn on agrees; turning it off again never asks.
+  await turnOnMeds(page);
+  await expect(page.getByRole("button", { name: "Add medicine" })).toBeVisible();
+  await medOn(page).uncheck();
+  await expect(ask).toBeHidden();
+  await expect(medOn(page)).not.toBeChecked();
 });

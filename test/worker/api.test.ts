@@ -354,3 +354,43 @@ describe("state is stored packed (gzip) in D1", () => {
     expect(JSON.parse(users.map((u) => u.state).join(""))).toMatchObject({ quests: [] });
   });
 });
+
+describe("the sealed drop box (design note 0005)", () => {
+  const item = (at: number) => ({ at, day: "2026-12-24", xp: 0, box: `box-${String(at)}` });
+  const key = { kty: "EC", crv: "P-256", x: "xx", y: "yy" };
+  const withInbox = (inbox?: unknown, extra: Record<string, unknown> = {}): State => ({
+    ...emptyState({ quests: [quest(1)] }),
+    ...((inbox === undefined ? {} : { inbox }) as Partial<State>),
+    ...extra,
+  });
+  const stored = async () => (await read(await call("GET", "/api/state"))).state as State;
+
+  it("keeps locked check-ins and the drop-box key when an older app version saves without them", async () => {
+    await put(withInbox([item(1), item(2)], { inboxKey: key }));
+    await put(withInbox(), { updatedAt: 3000 });
+    const S = await stored();
+    expect(S.inbox?.map((i) => i.at)).toEqual([1, 2]);
+    expect(S.inboxKey).toEqual(key);
+  });
+
+  it("drops only the ones the device says it opened, so one Claude logged meanwhile survives", async () => {
+    await put(withInbox([item(1), item(2)], { inboxKey: key }));
+    // Claude logs a third while the device is folding the first two.
+    await put(withInbox([item(1), item(2), item(3)], { inboxKey: key }), { updatedAt: 2500 });
+    await put(withInbox([], { inboxKey: key }), { updatedAt: 3000, inboxDone: [1, 2] });
+    expect((await stored()).inbox?.map((i) => i.at)).toEqual([3]);
+  });
+
+  it("an emptied box with everything opened is stored as no box at all", async () => {
+    await put(withInbox([item(1)], { inboxKey: key }));
+    await put(withInbox([], { inboxKey: key }), { updatedAt: 3000, inboxDone: [1] });
+    expect((await stored()).inbox).toBeUndefined();
+  });
+
+  it("never stores the list of opened ones, or a malformed box", async () => {
+    await put(withInbox([item(1), { at: "x" }], { inboxKey: key }), { inboxDone: [] });
+    const S = (await stored()) as State & { inboxDone?: unknown };
+    expect(S.inbox?.map((i) => i.at)).toEqual([1]);
+    expect(S.inboxDone).toBeUndefined();
+  });
+});

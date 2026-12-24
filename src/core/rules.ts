@@ -6,7 +6,7 @@
 import type { Extras } from "./checkin";
 import { LEGENDARY, PACKS, poolFor, type CompanionId } from "./party";
 import { addDays, nextOccurrence } from "./dates";
-import type { LogEvent, LootItem, Quest, Rarity, State, When } from "./types";
+import type { LogEvent, LootItem, Mood, Quest, Rarity, State, When } from "./types";
 
 export const XP_VALUES = [5, 10, 15, 20, 25, 30, 50] as const;
 export const DEFAULT_XP = 15;
@@ -220,13 +220,39 @@ export function recordMood(
   { today, now, via }: When & { via?: string },
   extras: Extras & { media?: string } = {},
 ): { first: boolean; xp: number } {
-  const first = !S.moods.some((m) => m.day === today);
-  const xp = first ? MOOD_XP : 0;
-  const extra = { ...extras, ...(via ? { via } : {}) };
-  S.moods.push({ at: now, day: today, v, s: 10, note, ...extra });
-  logEvent(S, { t: "mood", v, s: 10, note, xp, ...extra }, { today, now });
+  const { first, xp, mood, event } = moodParts(S, v, note, { today, now, via }, extras);
+  S.moods.push(mood);
+  S.log.unshift(event);
+  S.log = S.log.slice(0, KEEP_LOG);
   addXp(S, xp, today);
   return { first, xp };
+}
+
+/**
+ * The check-in and its log entry, without recording them. The first check-in of the day earns XP,
+ * counting ones locked in the drop box (design note 0005), whose day is readable.
+ */
+export function moodParts(
+  S: State,
+  v: number,
+  note: string,
+  { today, now, via }: When & { via?: string },
+  extras: Extras & { media?: string } = {},
+): { first: boolean; xp: number; mood: Mood; event: Extract<LogEvent, { t: "mood" }> } {
+  const first = !S.moods.some((m) => m.day === today) && !(S.inbox ?? []).some((i) => i.day === today);
+  const xp = first ? MOOD_XP : 0;
+  const extra = { ...extras, ...(via ? { via } : {}) };
+  return {
+    first,
+    xp,
+    mood: { at: now, day: today, v, s: 10, note, ...extra },
+    event: { at: now, day: today, t: "mood", v, s: 10, note, xp, ...extra },
+  };
+}
+
+/** Records XP the server gave for a check-in it locked in the drop box. */
+export function addSealedMoodXp(S: State, xp: number, today: string): void {
+  addXp(S, xp, today);
 }
 
 /** The "Frozen?" button: two minutes of the smallest step is worth a little XP. */

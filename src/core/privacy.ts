@@ -3,11 +3,12 @@
  *
  * Private (encrypted on the device with the sync-code key, src/core/vault.ts): check-ins (mood,
  * extras, notes, pictures), notes from past you, moments (captions, titles, links), which
- * memories were shown, the profile (name, chosen areas), and the medicine log. The server stores these as one opaque `vault` string it can't read.
+ * memories were shown, the profile (name, chosen areas), the medicine log, and the drop-box private key. The server stores these as one opaque `vault` string it can't read.
  *
  * Shared (readable by the server): quests, XP, loot, badges, streak days. Push reminders and the
- * Claude connector need them. A check-in Claude logs is readable on the server only until the
- * device next syncs; the device then folds it into the sealed part.
+ * Claude connector need them. A check-in Claude logs is locked in the drop box with the account's
+ * public key (src/core/inbox.ts, design note 0005), and the device opens it on its next sync. Only an
+ * account whose app hasn't made the key pair yet still gets a readable one, until that sync.
  */
 import type { MedLog } from "./medicine";
 import type { LogEvent, Moment, Mood, Profile, State } from "./types";
@@ -30,6 +31,8 @@ export interface PrivateBundle {
   checkinXp?: Record<string, number>;
   /** The medicine log (design note 0003). */
   meds?: MedLog;
+  /** The private key that opens check-ins Claude logged (design note 0005). */
+  inboxPrivate?: JsonWebKey;
 }
 
 /** A state as the server holds it: the shared part, plus the sealed private part. */
@@ -49,6 +52,7 @@ export function splitState(S: State): { shared: SharedState; secret: PrivateBund
     ...(S.profile ? { profile: S.profile } : {}),
     ...(S.checkinXp ? { checkinXp: S.checkinXp } : {}),
     ...(S.meds ? { meds: S.meds } : {}),
+    ...(S.inboxPrivate ? { inboxPrivate: S.inboxPrivate } : {}),
   };
   const shared: SharedState = {
     ...S,
@@ -62,6 +66,7 @@ export function splitState(S: State): { shared: SharedState; secret: PrivateBund
   delete shared.profile;
   delete shared.checkinXp;
   delete shared.meds;
+  delete shared.inboxPrivate;
   return { shared, secret };
 }
 
@@ -101,6 +106,7 @@ export function mergeState(shared: SharedState, secret: PrivateBundle | null): S
     ...((secret.profile ?? S.profile) ? { profile: secret.profile ?? S.profile } : {}),
     ...((secret.checkinXp ?? S.checkinXp) ? { checkinXp: secret.checkinXp ?? S.checkinXp } : {}),
     ...(secret.meds ? { meds: secret.meds } : {}),
+    ...((secret.inboxPrivate ?? S.inboxPrivate) ? { inboxPrivate: secret.inboxPrivate ?? S.inboxPrivate } : {}),
   };
 }
 

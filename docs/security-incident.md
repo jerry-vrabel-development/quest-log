@@ -28,14 +28,15 @@ the project note `claude/quest-log-0004-health-data-rules.md` (issue #67).
 
 ## 2. Work out what could have been seen
 
-| Where                  | What's there                                                               | Readable without a sync code? |
-| ---------------------- | -------------------------------------------------------------------------- | ----------------------------- |
-| D1 (`quest-log`)       | quests, tiny steps, XP, loot, badges, active days, reminder times          | **Yes**                       |
-| D1 (`quest-log`)       | the vault: check-ins, notes, moments' text, profile and name, medicine log | No (AES-256-GCM)              |
-| D1 (`quest-log`)       | a check-in logged through Claude, until the device next syncs              | **Yes**                       |
-| R2 (`quest-log-media`) | moment and check-in files                                                  | No (encrypted on the device)  |
-| KV (`OAUTH_KV`)        | Claude connector grants and tokens                                         | Tokens, yes                   |
-| Nowhere                | sync codes (only their SHA-256 hash is stored), emails (the app has none)  | —                             |
+| Where                  | What's there                                                               | Readable without a sync code?   |
+| ---------------------- | -------------------------------------------------------------------------- | ------------------------------- |
+| D1 (`quest-log`)       | quests, tiny steps, XP, loot, badges, active days, reminder times          | **Yes**                         |
+| D1 (`quest-log`)       | the vault: check-ins, notes, moments' text, profile and name, medicine log | No (AES-256-GCM)                |
+| D1 (`quest-log`)       | check-ins Claude logged, waiting in the drop box (`inbox`)                 | No (locked with the public key) |
+| D1 (`quest-log`)       | a Claude-logged check-in on an account whose app hasn't made the key yet   | **Yes**                         |
+| R2 (`quest-log-media`) | moment and check-in files                                                  | No (encrypted on the device)    |
+| KV (`OAUTH_KV`)        | Claude connector grants and tokens                                         | Tokens, yes                     |
+| Nowhere                | sync codes (only their SHA-256 hash is stored), emails (the app has none)  | —                               |
 
 Write down which rows were touched, how many accounts, and whether any **readable** health details could be
 among them: a medicine typed into a quest name, or a Claude-logged check-in.

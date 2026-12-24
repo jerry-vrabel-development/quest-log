@@ -6,8 +6,9 @@
  * memories were shown, the profile (name, chosen areas), the medicine log, and the drop-box private key. The server stores these as one opaque `vault` string it can't read.
  *
  * Shared (readable by the server): quests, XP, loot, badges, streak days. Push reminders and the
- * Claude connector need them. A check-in Claude logs is readable on the server only until the
- * device next syncs; the device then folds it into the sealed part.
+ * Claude connector need them. A check-in Claude logs is locked in the drop box with the account's
+ * public key (src/core/inbox.ts, design note 0005), and the device opens it on its next sync. Only an
+ * account whose app hasn't made the key pair yet still gets a readable one, until that sync.
  */
 import type { MedLog } from "./medicine";
 import type { LogEvent, Moment, Mood, Profile, State } from "./types";

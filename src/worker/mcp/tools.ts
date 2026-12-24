@@ -139,7 +139,7 @@ export const TOOLS = [
     name: "log_mood",
     title: "Log mood",
     description:
-      "Record a check-in: mood on the 1-10 scale, with an optional note. Optional extras, each 1-5: anxiety (1 calm … 5 very high), energy (1 empty … 5 full), body (1 rough … 5 strong), focus (1 scattered … 5 locked in); short notes on sleep and pain; and tags. Only log what the user actually said; never guess a number or a tag.",
+      "Record a check-in: mood on the 1-10 scale, with an optional note. Optional extras, each 1-5: anxiety (1 calm … 5 very high), energy (1 empty … 5 full), body (1 rough … 5 strong), focus (1 scattered … 5 locked in); short notes on sleep and pain; and tags. Only log what the user actually said; never guess a number or a tag. Once the user's app has synced, the check-in is sealed as soon as it's logged: it can't be read back, changed or deleted from here, so confirm the details before logging.",
     inputSchema: {
       type: "object",
       properties: {

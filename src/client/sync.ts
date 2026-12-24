@@ -3,6 +3,7 @@
  * The sync code is a random 256-bit secret; the server only ever sees it as a bearer token
  * and stores its SHA-256 hash. Conflicts are last-write-wins with a 409 guard.
  */
+import { cleanInbox, foldInbox, makeInboxKeys } from "../core/inbox";
 import { isPrivateBundle, mergeState, splitState, type SharedState } from "../core/privacy";
 import { RECOVERY_FILE, recoveryText } from "../core/recovery";
 import { packState } from "../core/pack";
@@ -179,6 +180,42 @@ function tooBig(): void {
     toast("sync", "Sync is paused", "Your record is too big to sync. It's safe on this device. See Settings.");
 }
 
+/** Drop-box check-ins this device opened; the next upload tells the server to let go of them (design note 0005). */
+const inboxDone = new Set<number>();
+
+/**
+ * The sealed drop box (design note 0005). Makes the key pair if the account has none yet (never when
+ * another device already made one: its private key arrives in the vault), then opens every check-in
+ * Claude locked on the server and folds it into the sealed log. Returns whether anything changed.
+ */
+async function settleInbox(remote: SharedState | null): Promise<boolean> {
+  let changed = false;
+  if (!S.inboxPrivate && !remote?.inboxKey) {
+    const keys = await makeInboxKeys();
+    S.inboxKey = keys.publicKey;
+    S.inboxPrivate = keys.privateKey;
+    changed = true;
+  }
+  const incoming = cleanInbox(remote?.inbox) ?? [];
+  delete S.inbox; // the server keeps the box; this device only ever holds what it opened
+  if (S.inboxPrivate && incoming.length) {
+    const T = await foldInbox({ ...S, inbox: incoming }, S.inboxPrivate);
+    const left = new Set((T.inbox ?? []).map((i) => i.at));
+    const opened = incoming.filter((i) => !left.has(i.at)).map((i) => i.at);
+    delete T.inbox;
+    if (opened.length) {
+      setState(T);
+      for (const at of opened) inboxDone.add(at);
+      changed = true;
+    }
+  }
+  if (changed) {
+    S.updatedAt = Date.now();
+    saveLocal();
+  }
+  return changed;
+}
+
 /**
  * Uploads local state. A 409 means another device saved newer data, so pull instead.
  * Returns whether the server took it; if not, the status already says why.
@@ -192,13 +229,16 @@ export async function pushState(force = false): Promise<boolean> {
     return false;
   }
   try {
+    if (SYNC.fresh) await settleInbox(null); // a new account: make the drop-box keys before the first upload
     const state = await sealedState(code);
+    const done = [...inboxDone];
     const body = JSON.stringify({
       state,
       updatedAt: S.updatedAt || Date.now(),
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       force,
       create: SYNC.fresh === true,
+      ...(done.length ? { inboxDone: done } : {}),
     });
     const res = await apiFetch("/api/state", { method: "PUT", body });
     if (res.status === 409) {
@@ -218,6 +258,7 @@ export async function pushState(force = false): Promise<boolean> {
       return false;
     }
     if (res.ok) {
+      for (const at of done) inboxDone.delete(at);
       settled(code);
       // Measured as the server stores it (packed), so both count the same bytes.
       roomUsed = percentUsed((await packState(JSON.stringify(state))).length);
@@ -268,7 +309,11 @@ export async function pullState(): Promise<void> {
       applyTheme();
       render();
       processRewards();
-    } else if (theirs < ours && !(await pushState())) {
+    }
+    // Open Claude's locked check-ins whichever copy was newer, and upload if that changed anything.
+    const boxed = await settleInbox(remote.state);
+    if (boxed) render();
+    if ((boxed || theirs < ours) && !(await pushState())) {
       return; // not uploaded, so not synced
     }
     setSyncStatus("synced");

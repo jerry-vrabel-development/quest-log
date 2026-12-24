@@ -1,5 +1,7 @@
 // The app's REST API: state sync, moment file backup, push subscriptions and the notification outbox.
 // Authenticated by the sync code as a bearer token; the server only stores its hash.
+import { cleanInbox, type InboxItem } from "../core/inbox";
+import type { State } from "../core/types";
 import { MAX_STATE_BYTES, MAX_UPLOAD_BYTES, byteLength } from "../core/room";
 import { isValidTimeZone } from "../core/dates";
 import { revokeGrants } from "./authorize";
@@ -38,6 +40,23 @@ interface PutStateBody {
   force?: unknown;
   /** Sent only by a device that just turned on sync: make the account if it's missing. */
   create?: unknown;
+  /** Times of drop-box check-ins this device opened and folded into its sealed log (design note 0005). */
+  inboxDone?: unknown;
+}
+
+/**
+ * The drop box (design note 0005). Check-ins stay locked on the server until a device says it opened
+ * them (`inboxDone`), so one Claude logs while a device is syncing is never lost, and an older app
+ * version that doesn't know the box can't drop it. Its public key is kept the same way.
+ */
+function keepInbox(next: Partial<State>, prev: Partial<State> | undefined, doneRaw: unknown): void {
+  const done = new Set(Array.isArray(doneRaw) ? doneRaw.filter((x): x is number => typeof x === "number") : []);
+  const byAt = new Map<number, InboxItem>();
+  for (const i of cleanInbox(prev?.inbox) ?? []) if (!done.has(i.at)) byAt.set(i.at, i);
+  for (const i of cleanInbox(next.inbox) ?? []) if (!done.has(i.at)) byAt.set(i.at, i);
+  if (byAt.size) next.inbox = [...byAt.values()].sort((a, b) => a.at - b.at);
+  else delete next.inbox;
+  if (next.inboxKey === undefined && prev?.inboxKey !== undefined) next.inboxKey = prev.inboxKey;
 }
 
 const isPushEndpoint = (s: unknown): s is string => {
@@ -84,11 +103,13 @@ const routes: Partial<Record<string, Handler>> = {
       // another device saved something newer: the client should pull first
       return json({ error: "conflict", updatedAt: existing }, 409);
     }
+    const prev =
+      existing === null ? undefined : ((await getUser(env.DB, userId))?.state as Partial<State> & { vault?: unknown });
     if (sealed.vault === undefined) {
       // An older app version doesn't know about the sealed part: keep it rather than lose it.
-      const prev = (await getUser(env.DB, userId))?.state as { vault?: unknown } | undefined;
       if (typeof prev?.vault === "string") sealed.vault = prev.vault;
     }
+    keepInbox(state, prev, body.inboxDone);
     // The limit is on what's stored (packed), so the server and the app count the same bytes.
     const stored = await storedState(body.state);
     if (stored.length > MAX_STATE_BYTES) return json({ error: "too_large" }, 413);

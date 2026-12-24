@@ -13,7 +13,18 @@ import {
   upcoming,
   type QuestInput,
 } from "../../core/quests";
-import { XP_VALUES, completeQuest, level, moodLabel, queueReward, recordMood, streak } from "../../core/rules";
+import {
+  XP_VALUES,
+  addSealedMoodXp,
+  completeQuest,
+  level,
+  moodLabel,
+  moodParts,
+  queueReward,
+  recordMood,
+  streak,
+} from "../../core/rules";
+import { sealCheckin } from "../../core/inbox";
 import { winsIn } from "../../core/rollup";
 import { MAX_TAGS, TAG_MAX, cleanTags } from "../../core/tags";
 import { upgradeState } from "../../core/state";
@@ -450,12 +461,23 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
     if (!Number.isInteger(v) || v < 1 || v > 10) throw new ToolError("value must be an integer from 1 to 10.");
     const note = (typeof a.note === "string" ? a.note : "").trim().slice(0, 280);
     const extras = cleanExtras(a);
-    const { first, xp } = recordMood(ctx.S, v, note, { today: ctx.t, now: ctx.now, via: "claude" }, extras);
+    const when = { today: ctx.t, now: ctx.now, via: "claude" };
+    const more = describeExtras(extras);
+    const said = `Logged mood ${v}/10 (${moodLabel(v)})${more ? ` · ${more}` : ""}${note ? `: "${note}"` : ""}.`;
+    if (ctx.S.inboxKey) {
+      // Lock it in the drop box (design note 0005): the server keeps only its time, day and XP.
+      const { first, xp, mood, event } = moodParts(ctx.S, v, note, when, extras);
+      ctx.S.inbox = [...(ctx.S.inbox ?? []), await sealCheckin(ctx.S.inboxKey, mood, event)];
+      addSealedMoodXp(ctx.S, xp, ctx.t);
+      if (first) queueReward(ctx.S, "Mood check-in", xp, ctx.now);
+      await ctx.save();
+      return `${said}${first ? ` +${xp} XP.` : ""} It's sealed now: only the user's app can open it, so it can't be listed, changed or deleted from here.`;
+    }
+    const { first, xp } = recordMood(ctx.S, v, note, when, extras);
     if (first) queueReward(ctx.S, "Mood check-in", xp, ctx.now);
     await ctx.save();
-    const more = describeExtras(extras);
     const id = ctx.S.moods.at(-1)?.at ?? ctx.now;
-    return `Logged mood ${v}/10 (${moodLabel(v)})${more ? ` · ${more}` : ""}${note ? `: "${note}"` : ""}.${first ? ` +${xp} XP.` : ""} (id ${id})`;
+    return `${said}${first ? ` +${xp} XP.` : ""} (id ${id})`;
   },
 
   list_moods({ S, t, tz }, a) {
@@ -471,9 +493,15 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
           "(Check-ins are end-to-end encrypted on the user's device. Only ones logged through Claude since the app last synced show here.)",
         ]
       : [];
+    const locked = (S.inbox ?? []).filter((i) => i.day >= since).length;
     return [
       `Check-ins from the last ${plural(days, "day")}:`,
       ...(lines.length ? lines : ["  (none)"]),
+      ...(locked ?
+        [
+          `${plural(locked, "check-in")} logged through Claude ${locked === 1 ? "is" : "are"} sealed until the app opens ${locked === 1 ? "it" : "them"}.`,
+        ]
+      : []),
       ...sealed,
     ].join("\n");
   },

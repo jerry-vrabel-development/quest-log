@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeInboxKeys, openInboxItem } from "../../src/core/inbox";
 import { unpackState } from "../../src/core/pack";
 import { MAX_STATE_BYTES } from "../../src/core/room";
 import type { State } from "../../src/core/types";
@@ -454,5 +455,67 @@ describe("with check-ins sealed on the device", () => {
     expect(miss.isError).toBe(true);
     expect(miss.text).toMatch(/edit or delete the rest in the app/);
     expect(((await state()) as State & { vault?: string }).vault).toBe("c2VhbGVk");
+  });
+});
+
+describe("the sealed drop box (design note 0005)", () => {
+  let keys: { publicKey: JsonWebKey; privateKey: JsonWebKey };
+  beforeEach(async () => {
+    keys = await makeInboxKeys();
+    env = { DB: createD1() };
+    userId = await seedUser(env.DB, {
+      ...emptyState({ quests: [quest(1)] }),
+      inboxKey: keys.publicKey,
+      vault: "c2VhbGVk",
+    } as State);
+  });
+
+  it("log_mood locks the check-in: nothing readable but its time, day and XP, and only a device can open it", async () => {
+    const { text } = await tool("log_mood", { value: 3, note: "back pain again", anxiety: 4, tags: ["pain"] });
+    expect(text).toBe(
+      "Logged mood 3/10 (Rough) · Anxiety: High · Tags: pain: \"back pain again\". +5 XP. It's sealed now: only the user's app can open it, so it can't be listed, changed or deleted from here.",
+    );
+    const S = await state();
+    expect(S.moods).toEqual([]);
+    expect(S.log.filter((e) => e.t === "mood")).toEqual([]);
+    expect(S.xp).toBe(5);
+    expect(S.inbox).toHaveLength(1);
+    const raw = JSON.stringify(S);
+    for (const secret of ["back pain", "pain", "anxiety", "High"]) expect(raw).not.toContain(secret);
+    const { mood, event } = await openInboxItem(keys.privateKey, S.inbox![0]);
+    expect(mood).toMatchObject({
+      at: NOW,
+      day: "2026-10-22",
+      v: 3,
+      note: "back pain again",
+      anxiety: 4,
+      tags: ["pain"],
+      via: "claude",
+    });
+    expect(event).toMatchObject({ t: "mood", at: NOW, v: 3, xp: 5, via: "claude" });
+  });
+
+  it("gives XP for the first check-in of the day only, counting locked ones", async () => {
+    await tool("log_mood", { value: 4 });
+    vi.setSystemTime(NOW + 60_000);
+    expect((await tool("log_mood", { value: 6 })).text).not.toContain("XP");
+    const S = await state();
+    expect(S.xp).toBe(5);
+    expect(S.inbox?.map((i) => i.xp)).toEqual([5, 0]);
+  });
+
+  it("list_moods and get_summary say locked check-ins are there without showing them", async () => {
+    await tool("log_mood", { value: 4, note: "secret" });
+    const list = (await tool("list_moods")).text;
+    expect(list).not.toContain("secret");
+    expect(list).toContain("1 check-in logged through Claude is sealed until the app opens it.");
+  });
+
+  it("without a drop-box key (an older app version), it logs as before", async () => {
+    env = { DB: createD1() };
+    userId = await seedUser(env.DB, emptyState({ quests: [quest(1)] }));
+    const { text } = await tool("log_mood", { value: 5 });
+    expect(text).toBe(`Logged mood 5/10 (Meh). +5 XP. (id ${NOW})`);
+    expect((await state()).moods).toHaveLength(1);
   });
 });

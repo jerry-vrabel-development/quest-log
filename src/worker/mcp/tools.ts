@@ -294,16 +294,23 @@ function findMood(S: State, id: unknown): Mood {
   const m = S.moods.find((x) => x.at === Number(id));
   if (m) return m;
   const sealed =
-    isSealed(S) ?
-      " Check-ins are end-to-end encrypted once the app syncs, so only ones logged through Claude since then can be changed here; the user can edit or delete the rest in the app (Stats)."
+    S.inboxKey ?
+      " Check-ins are end-to-end encrypted, and ones logged through Claude are sealed as soon as they're logged, so none can be changed here; the user can edit or delete them in the app (Journey)."
+    : isSealed(S) ?
+      " Check-ins are end-to-end encrypted once the app syncs, so only ones logged through Claude since then can be changed here; the user can edit or delete the rest in the app (Journey)."
     : "";
   throw new ToolError(`No check-in with id ${String(id)}. Use list_moods to see ids.${sealed}`);
 }
 
 const isSealed = (S: State) => typeof (S as { vault?: unknown }).vault === "string";
 
+// With a drop box (design note 0005), check-ins Claude logs are sealed at once; without one, they wait readable until the app syncs.
 const sealedNote = (S: State): string[] =>
-  isSealed(S) ?
+  S.inboxKey ?
+    [
+      "(Check-ins, notes and moments are end-to-end encrypted on the user's device. Check-ins logged through Claude are sealed as soon as they're logged, so none show here.)",
+    ]
+  : isSealed(S) ?
     [
       "(Check-ins, notes and moments are end-to-end encrypted on the user's device. Only check-ins logged through Claude since the app last synced show here.)",
     ]
@@ -488,7 +495,11 @@ const impl: Record<ToolName, (ctx: ToolContext, a: Args) => string | Promise<str
       .sort((x, y) => y.at - x.at)
       .map((m) => describeMood(m, tz));
     const sealed =
-      isSealed(S) ?
+      S.inboxKey ?
+        [
+          "(Check-ins are end-to-end encrypted on the user's device. Ones logged through Claude are sealed as soon as they're logged, so none show here.)",
+        ]
+      : isSealed(S) ?
         [
           "(Check-ins are end-to-end encrypted on the user's device. Only ones logged through Claude since the app last synced show here.)",
         ]

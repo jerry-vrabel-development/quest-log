@@ -511,6 +511,21 @@ describe("the sealed drop box (design note 0005)", () => {
     expect(list).toContain("1 check-in logged through Claude is sealed until the app opens it.");
   });
 
+  it("explains sealing truthfully: with a drop box, nothing Claude logs shows here, and edits happen in the app", async () => {
+    const sealedLine =
+      "(Check-ins, notes and moments are end-to-end encrypted on the user's device. Check-ins logged through Claude are sealed as soon as they're logged, so none show here.)";
+    expect((await tool("list_moods")).text).toContain(
+      "(Check-ins are end-to-end encrypted on the user's device. Ones logged through Claude are sealed as soon as they're logged, so none show here.)",
+    );
+    expect((await tool("list_moods")).text).not.toContain("since the app last synced");
+    expect((await tool("get_summary")).text).toContain(sealedLine);
+    const missing = await tool("edit_mood", { id: 123, value: 5 });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toBe(
+      "No check-in with id 123. Use list_moods to see ids. Check-ins are end-to-end encrypted, and ones logged through Claude are sealed as soon as they're logged, so none can be changed here; the user can edit or delete them in the app (Journey).",
+    );
+  });
+
   it("without a drop-box key (an older app version), it logs as before", async () => {
     env = { DB: createD1() };
     userId = await seedUser(env.DB, emptyState({ quests: [quest(1)] }));

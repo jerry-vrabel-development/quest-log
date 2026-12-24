@@ -1,5 +1,6 @@
 // Shared data shapes for the app, the MCP server and the reminder cron.
 import type { Extras } from "./checkin";
+import type { InboxItem } from "./inbox";
 import type { Rollups } from "./rollup";
 
 import type { MedLog } from "./medicine";
@@ -151,6 +152,12 @@ export interface State {
   meds?: MedLog;
   /** Nameless reminders the server can send (src/core/privateReminders.ts). Readable: times only. */
   privateReminders?: PrivateReminder[];
+  /** Check-ins Claude logged, locked with `inboxKey` until a device opens them (design note 0005). Readable: only time, day, XP. */
+  inbox?: InboxItem[];
+  /** The public half of the drop-box key pair. Readable, so the server can lock check-ins. */
+  inboxKey?: JsonWebKey;
+  /** The private half. Sealed in the vault; never sent in the readable half. */
+  inboxPrivate?: JsonWebKey;
 }
 
 /** "Today" and "now" for a rule that records something. */

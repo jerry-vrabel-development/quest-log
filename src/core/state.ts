@@ -1,4 +1,5 @@
 /** Creating, migrating and normalizing the saved state. */
+import { cleanInbox, cleanInboxKey } from "./inbox";
 import { addDays, localYmd } from "./dates";
 import { restoreDropped } from "./restore";
 import { cleanArchived } from "./archive";
@@ -128,6 +129,16 @@ export function upgradeState(input: unknown): State {
     else delete out.meds;
   }
   if (S.privateReminders !== undefined) out.privateReminders = cleanPrivateReminders(S.privateReminders);
+  // The drop box for check-ins Claude logs (design note 0005): malformed parts are dropped.
+  const inbox = cleanInbox(S.inbox);
+  const inboxKey = cleanInboxKey(S.inboxKey, false);
+  const inboxPrivate = cleanInboxKey(S.inboxPrivate, true);
+  delete out.inbox;
+  delete out.inboxKey;
+  delete out.inboxPrivate;
+  if (inbox) out.inbox = inbox;
+  if (inboxKey) out.inboxKey = inboxKey;
+  if (inboxPrivate) out.inboxPrivate = inboxPrivate;
   out.log = restoreDropped(out);
   return out;
 }
